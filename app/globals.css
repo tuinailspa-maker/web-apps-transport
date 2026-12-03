@@ -124,6 +124,8 @@ main { max-width:1180px;margin:auto;padding:30px 28px 70px; }
 .guarantee-card input { accent-color:#0f172a;margin-top:2px; }
 .guarantee-card strong { display:block;font-size:11px; }
 .guarantee-card span { display:block;color:#788492;font-size:10px;line-height:1.5;margin-top:4px; }
+.guarantee-card:has(input:disabled) { opacity:.58;cursor:not-allowed; }
+.guarantee-card .option-hint { color:#87919e;font-size:9px; }
 .hold-note { display:flex;gap:8px;background:#fff7e8;color:#85570b;border-radius:9px;padding:11px;margin-top:14px;font-size:10px;line-height:1.5; }
 .confirmation-panel { padding:25px;animation:rise .35s ease-out; }
 @keyframes rise { from { opacity:0;transform:translateY(8px) } to { opacity:1;transform:translateY(0) } }
@@ -147,6 +149,9 @@ main { max-width:1180px;margin:auto;padding:30px 28px 70px; }
 .confirm-amount span { color:#647080;font-size:11px; }
 .confirm-amount strong { font-size:20px;letter-spacing:-.4px; }
 .status-note { display:flex;align-items:center;gap:7px;color:#08764f;font-size:10px;margin-top:13px; }
+.status-note.cancelled { color:#9a5b00; }
+.admin-status { display:inline-flex;margin-top:8px;padding:4px 8px;border-radius:999px;background:#eaf8f1;color:#08764f;font-size:9px;font-weight:700; }
+.admin-status.cancelled { background:#fff4df;color:#85570b; }
 .admin-panel { margin-top:24px;padding:20px; }
 .admin-head { display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:14px; }
 .admin-head h2 { font-size:14px;margin:0; }

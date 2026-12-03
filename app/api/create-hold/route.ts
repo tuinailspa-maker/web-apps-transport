@@ -1,0 +1,72 @@
+import { NextResponse } from "next/server"
+import Stripe from "stripe"
+
+export const runtime = "nodejs"
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
+const bookingIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function isSameOrigin(request: Request) {
+  const origin = request.headers.get("origin")
+  return origin !== null && origin === new URL(request.url).origin
+}
+
+export async function POST(request: Request) {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Request origin could not be verified." }, { status: 403 })
+  }
+
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
+  }
+
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
+  }
+
+  const { bookingId, service, pickup, dropoff } = body as Record<string, unknown>
+  if (
+    typeof bookingId !== "string" || !bookingIdPattern.test(bookingId) ||
+    (service !== "cargo" && service !== "shop") ||
+    typeof pickup !== "string" || pickup.trim().length < 2 || pickup.length > 180 ||
+    typeof dropoff !== "string" || dropoff.trim().length < 2 || dropoff.length > 180
+  ) {
+    return NextResponse.json({ error: "Booking details are incomplete or invalid." }, { status: 400 })
+  }
+
+  const isToronto = `${pickup} ${dropoff}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("toronto")
+  const amount = isToronto ? 7500 : 2500
+
+  try {
+    const intent = await stripe.paymentIntents.create({
+      amount,
+      currency: "cad",
+      capture_method: "manual",
+      automatic_payment_methods: { enabled: true, allow_redirects: "never" },
+      description: `Youber ${isToronto ? "Toronto" : "local"} booking authorization`,
+      metadata: {
+        booking_id: bookingId,
+        service,
+        route_type: isToronto ? "montreal_toronto" : "local",
+        capture_policy: "late_cancellation_or_no_show_only",
+      },
+    }, { idempotencyKey: `youber-hold-${bookingId}` })
+
+    if (!intent.client_secret) {
+      return NextResponse.json({ error: "Could not prepare the card authorization." }, { status: 502 })
+    }
+
+    return NextResponse.json({
+      clientSecret: intent.client_secret,
+      paymentIntentId: intent.id,
+      amount,
+      currency: "CAD",
+      dashboardUrl: `${process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") ? "https://dashboard.stripe.com/test" : "https://dashboard.stripe.com"}/payments/${intent.id}`,
+    })
+  } catch {
+    return NextResponse.json({ error: "Card authorization is temporarily unavailable. Please choose cash or try again." }, { status: 502 })
+  }
+}

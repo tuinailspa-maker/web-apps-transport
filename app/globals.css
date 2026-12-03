@@ -129,7 +129,20 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .fare-details summary span { color: #00a88f; font-size: 15px; }
 .fare-rows { display: grid; gap: 4px; padding: 3px 0; }
 .fare-rows > div { display: flex; justify-content: space-between; gap: 12px; color: #77858a; font-size: 10px; }
-.fare-rows strong { color: #172b34; font-weight: 650; }
+ .fare-rows strong { color: #172b34; font-weight: 650; }
+ .fare-breakdown-total { padding-top: 5px; border-top: 1px solid #dce4e3; font-weight: 700; }
+ .fare-adjustments { display: grid; gap: 12px; margin: 14px 0; padding: 12px; border-radius: 10px; background: #f3f7f6; }
+ .fare-adjustment-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #52666b; font-size: 12px; font-weight: 650; }
+ .percent-input { display: inline-flex; align-items: center; gap: 5px; width: 92px; padding: 6px 9px; border: 1px solid #d2ddda; border-radius: 7px; background: white; color: #52666b; }
+ .percent-input input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #172b34; text-align: right; }
+ .tip-control { display: grid; gap: 8px; }
+ .tip-control-label { color: #52666b; font-size: 12px; font-weight: 650; }
+ .tip-cash-note { color: #77858a; font-size: 11px; line-height: 1.5; }
+ .tip-presets { display: flex; gap: 7px; }
+ .tip-presets button { flex: 1; padding: 7px 5px; border: 1px solid #d2ddda; border-radius: 7px; background: white; color: #52666b; font-size: 12px; font-weight: 650; }
+ .tip-presets button.active { border-color: #00a88f; background: #e0f4ef; color: #007e6b; }
+ .fare-grand-total { padding-top: 8px; border-top: 1px solid #dce4e3; color: #172b34; font-weight: 700; }
+
 .loading-option, .budget-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 11px 12px; border: 1px solid #77858a; border-radius: 9px; font-size: 11px; }
 .loading-option input { accent-color: #00a88f; width: 16px; height: 16px; }
 .loading-option span { flex: 1; }

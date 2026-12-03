@@ -8,7 +8,7 @@ type BookingMapProps = {
   pickup: string
   dropoff: string
   language: "EN" | "FR" | "VI"
-  labels: { airport: string; downtown: string; costco: string; toronto: string; pickup: string; destination: string; recenter: string; me: string; myLocation: string; locationNotice: string; route: string; mapApiNotice: string }
+  labels: { airport: string; downtown: string; costco: string; toronto: string; pickup: string; destination: string; recenter: string; me: string; myLocation: string; locationNotice: string; route: string; traffic: string; mapApiNotice: string }
   pickupInputRef: React.RefObject<HTMLInputElement | null>
   dropoffInputRef: React.RefObject<HTMLInputElement | null>
   onUseMe: (label: string) => void
@@ -149,6 +149,7 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
         origin: pickupIsCurrent ? currentLocation : pickup,
         destination: dropoff,
         travelMode: runtime.maps.TravelMode.DRIVING,
+        drivingOptions: { departureTime: new Date(), trafficModel: "best_guess" },
       }, (result: any, status: string) => {
         if (status !== "OK" || !result?.routes?.[0]?.legs?.[0]) return
         directionsRenderer.current.setDirections(result)
@@ -156,7 +157,7 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
         if (bounds) mapInstance.current.fitBounds(bounds, 64)
         const leg = result.routes[0].legs[0]
         const distanceKm = leg.distance.value / 1000
-        const durationMinutes = leg.duration.value / 60
+        const durationMinutes = (leg.duration_in_traffic ?? leg.duration).value / 60
         setRouteSummary({ distanceKm, durationMinutes })
         onRouteMetrics(distanceKm, durationMinutes)
         pickupMarker.current?.setPosition(leg.start_location)
@@ -248,7 +249,7 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
       </g>
     </svg>}
     <div className="map-city-tag"><span className="map-live-dot"/>{city}<span className="map-city-divider">·</span>{toronto ? "ONTARIO" : "QUÉBEC"}</div>
-    {routeSummary && <div className="map-route-summary" aria-live="polite"><span className="route-summary-dot"/><span>{labels.route}</span><strong>{routeSummary.distanceKm.toFixed(1)} km</strong><i aria-hidden="true">·</i><strong>{routeSummary.durationMinutes >= 60 ? `${Math.floor(routeSummary.durationMinutes / 60)} h ${Math.round(routeSummary.durationMinutes % 60)} min` : `${Math.round(routeSummary.durationMinutes)} min`}</strong></div>}
+    {routeSummary && <div className="map-route-summary" aria-live="polite"><span className="route-summary-dot"/><span>{labels.route}</span><strong>{routeSummary.distanceKm.toFixed(1)} km</strong><i aria-hidden="true">·</i><strong>{routeSummary.durationMinutes >= 60 ? `${Math.floor(routeSummary.durationMinutes / 60)} h ${Math.round(routeSummary.durationMinutes % 60)} min` : `${Math.round(routeSummary.durationMinutes)} min`}</strong><em className="traffic-badge">{labels.traffic}</em></div>}
     {mapsFailed ? <div className="location-notice map-api-notice" role="status">{labels.mapApiNotice}</div> : locationStatus === "fallback" && <div className="location-notice" role="status">{labels.locationNotice}</div>}
     <div className="map-controls" aria-label="Map controls"><button onClick={zoomIn} aria-label="Zoom in"><Plus size={17}/></button><button onClick={zoomOut} aria-label="Zoom out"><Minus size={17}/></button><button onClick={recenter} aria-label={labels.recenter}><Crosshair size={16}/></button></div>
     <button className="me-location-button" onClick={useMe}><span className="me-button-dot"/><span><strong>{labels.me}</strong><small>{labels.myLocation}</small></span><Crosshair size={17}/></button>

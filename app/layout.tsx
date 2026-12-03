@@ -6,12 +6,13 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
 
 export const metadata: Metadata = {
-  title: "Youber — Rides, moves & errands in Montréal",
-  description: "Book a Kia Carnival ride, mini move, or personal shopping service across Montréal and Toronto. See your route and fare upfront.",
+  title: "Youber — Kia Carnival Hybrid services in Montréal & Toronto",
+  description: "Book mini moving, cargo, personal shopping, or a custom request with a 2026 Kia Carnival Hybrid in Montréal and Montréal–Toronto. View route-based CAD estimates with live traffic and fuel pricing.",
+
 }
 
 export const viewport: Viewport = {
-  themeColor: "#f5f7fa",
+  themeColor: "#f2f5f3",
   width: "device-width",
   initialScale: 1,
 }

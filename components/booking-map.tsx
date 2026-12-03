@@ -8,8 +8,12 @@ type BookingMapProps = {
   pickup: string
   dropoff: string
   language: "EN" | "FR" | "VI"
-  labels: { airport: string; downtown: string; costco: string; toronto: string; pickup: string; destination: string; recenter: string; me: string; myLocation: string; locationNotice: string }
+  labels: { airport: string; downtown: string; costco: string; toronto: string; pickup: string; destination: string; recenter: string; me: string; myLocation: string; locationNotice: string; route: string; mapApiNotice: string }
+  pickupInputRef: React.RefObject<HTMLInputElement | null>
+  dropoffInputRef: React.RefObject<HTMLInputElement | null>
   onUseMe: (label: string) => void
+  onLocationSelect: (value: string, target: "pickup" | "dropoff") => void
+  onRouteMetrics: (distanceKm: number, durationMinutes: number) => void
 }
 
 const cityCenter = { lat: 45.5019, lng: -73.5674 }
@@ -30,18 +34,22 @@ function getPlaceCoordinates(value: string, currentLocation: Coordinates) {
   return places[normalized] ?? cityCenter
 }
 
-export function BookingMap({ pickup, dropoff, language, labels, onUseMe }: BookingMapProps) {
+export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, dropoffInputRef, onUseMe, onLocationSelect, onRouteMetrics }: BookingMapProps) {
   const [zoom, setZoom] = useState(1)
   const [mapReady, setMapReady] = useState(false)
+  const [mapsFailed, setMapsFailed] = useState(false)
+  const mapsFailedRef = useRef(false)
   const [currentLocation, setCurrentLocation] = useState<Coordinates>(cityCenter)
   const [locationStatus, setLocationStatus] = useState<"locating" | "located" | "fallback">("locating")
   const [isToronto, setIsToronto] = useState(false)
+  const [routeSummary, setRouteSummary] = useState<{ distanceKm: number; durationMinutes: number } | null>(null)
   const mapElement = useRef<HTMLDivElement>(null)
   const mapInstance = useRef<any>(null)
   const meMarker = useRef<any>(null)
   const pickupMarker = useRef<any>(null)
   const dropoffMarker = useRef<any>(null)
-  const routeLine = useRef<any>(null)
+  const directionsRenderer = useRef<any>(null)
+  const directionsService = useRef<any>(null)
   const googleKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
 
   useEffect(() => {
@@ -61,10 +69,29 @@ export function BookingMap({ pickup, dropoff, language, labels, onUseMe }: Booki
 
   useEffect(() => {
     if (!googleKey || !mapElement.current) return
-    const runtime = window as Window & { google?: any }
+    const runtime = window as Window & { google?: any; gm_authFailure?: () => void }
     let cancelled = false
+    const previousAuthFailure = runtime.gm_authFailure
+    const handleAuthFailure = () => {
+      mapsFailedRef.current = true
+      setMapsFailed(true)
+      setMapReady(false)
+      for (const [input, placeholder] of [[pickupInputRef.current, labels.pickup], [dropoffInputRef.current, labels.destination]] as const) {
+        if (!input) continue
+        input.disabled = false
+        input.placeholder = placeholder
+        input.classList.remove("pac-target-input", "gm-err-autocomplete")
+        input.style.removeProperty("background-image")
+      }
+      previousAuthFailure?.()
+    }
+    runtime.gm_authFailure = handleAuthFailure
     const initialize = () => {
-      if (cancelled || !runtime.google || !mapElement.current) return
+      if (cancelled || mapsFailedRef.current || !mapElement.current) return
+      if (!runtime.google?.maps?.Map || !runtime.google?.maps?.Marker || !runtime.google?.maps?.DirectionsService || !runtime.google?.maps?.DirectionsRenderer) {
+        handleAuthFailure()
+        return
+      }
       mapInstance.current = new runtime.google.maps.Map(mapElement.current, {
         center: currentLocation,
         zoom: 12,
@@ -76,8 +103,9 @@ export function BookingMap({ pickup, dropoff, language, labels, onUseMe }: Booki
       })
       meMarker.current = new runtime.google.maps.Marker({ map: mapInstance.current, position: currentLocation, title: labels.me, label: { text: labels.me, color: "#4285f4", fontWeight: "700" }, icon: { path: runtime.google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: "#4285f4", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 4 }, zIndex: 10 })
       pickupMarker.current = new runtime.google.maps.Marker({ map: mapInstance.current, title: labels.pickup, label: "P", icon: { path: runtime.google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: "#078a73", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } })
-      dropoffMarker.current = new runtime.google.maps.Marker({ map: mapInstance.current, title: labels.destination, label: "D", icon: { path: runtime.google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: "#263238", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } })
-      routeLine.current = new runtime.google.maps.Polyline({ map: mapInstance.current, geodesic: true, strokeColor: "#4285f4", strokeOpacity: 0.95, strokeWeight: 5 })
+      dropoffMarker.current = new runtime.google.maps.Marker({ map: mapInstance.current, title: labels.destination, label: "D", icon: { path: runtime.google.maps.SymbolPath.CIRCLE, scale: 9, fillColor: "#dc3545", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 } })
+      directionsService.current = new runtime.google.maps.DirectionsService()
+      directionsRenderer.current = new runtime.google.maps.DirectionsRenderer({ map: mapInstance.current, suppressMarkers: true, preserveViewport: false, polylineOptions: { strokeColor: "#1877f2", strokeOpacity: 0.96, strokeWeight: 7 } })
       setMapReady(true)
     }
     if (runtime.google?.maps) initialize()
@@ -87,40 +115,87 @@ export function BookingMap({ pickup, dropoff, language, labels, onUseMe }: Booki
       else {
         const script = document.createElement("script")
         script.dataset.googleMaps = "true"
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(googleKey)}&v=weekly`
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(googleKey)}&v=weekly&libraries=places&loading=async`
         script.async = true
         script.defer = true
         script.onload = initialize
-        script.onerror = () => setMapReady(false)
+        script.onerror = () => {
+          mapsFailedRef.current = true
+          setMapsFailed(true)
+          setMapReady(false)
+        }
         document.head.appendChild(script)
       }
     }
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      if (runtime.gm_authFailure === handleAuthFailure) runtime.gm_authFailure = previousAuthFailure
+    }
   }, [googleKey, labels.destination, labels.me, labels.pickup])
 
   useEffect(() => {
     if (!mapReady || !mapInstance.current) return
     const runtime = (window as Window & { google?: any }).google
-    if (!runtime) return
-    const start = getPlaceCoordinates(pickup, currentLocation)
-    const end = getPlaceCoordinates(dropoff, currentLocation)
+    if (!runtime || !directionsService.current || !directionsRenderer.current || !pickup.trim() || !dropoff.trim()) return
     const toronto = `${pickup} ${dropoff}`.toLowerCase().includes("toronto")
     setIsToronto(toronto)
     meMarker.current?.setPosition(currentLocation)
-    pickupMarker.current?.setPosition(start)
-    dropoffMarker.current?.setPosition(end)
-    routeLine.current?.setPath([start, end])
-    if (pickup.toLowerCase().includes("me") || pickup.toLowerCase().includes("location") || pickup.toLowerCase().includes("position") || pickup.toLowerCase().includes("vị trí")) {
-      mapInstance.current.panTo(currentLocation)
-    } else if (toronto) {
-      const bounds = new runtime.maps.LatLngBounds()
-      bounds.extend(start)
-      bounds.extend(end)
-      mapInstance.current.fitBounds(bounds, 70)
-    } else {
-      mapInstance.current.panTo(cityCenter)
+    const pickupIsCurrent = /^(me|my location|ma position|vị trí của tôi)$/i.test(pickup.trim())
+    if (pickupIsCurrent) pickupMarker.current?.setPosition(currentLocation)
+    directionsRenderer.current.set("directions", null)
+    setRouteSummary(null)
+    const timer = window.setTimeout(() => {
+      directionsService.current.route({
+        origin: pickupIsCurrent ? currentLocation : pickup,
+        destination: dropoff,
+        travelMode: runtime.maps.TravelMode.DRIVING,
+      }, (result: any, status: string) => {
+        if (status !== "OK" || !result?.routes?.[0]?.legs?.[0]) return
+        directionsRenderer.current.setDirections(result)
+        const bounds = result.routes[0].bounds
+        if (bounds) mapInstance.current.fitBounds(bounds, 64)
+        const leg = result.routes[0].legs[0]
+        const distanceKm = leg.distance.value / 1000
+        const durationMinutes = leg.duration.value / 60
+        setRouteSummary({ distanceKm, durationMinutes })
+        onRouteMetrics(distanceKm, durationMinutes)
+        pickupMarker.current?.setPosition(leg.start_location)
+        dropoffMarker.current?.setPosition(leg.end_location)
+      })
+    }, 350)
+    return () => window.clearTimeout(timer)
+  }, [mapReady, pickup, dropoff, currentLocation, onRouteMetrics])
+
+  useEffect(() => {
+    if (!mapReady || !googleKey || mapsFailed) return
+    const runtime = (window as Window & { google?: any }).google
+    const listeners = [
+      { ref: pickupInputRef, target: "pickup" as const },
+      { ref: dropoffInputRef, target: "dropoff" as const },
+    ].flatMap(({ ref, target }) => {
+      const input = ref.current
+      if (!input || !runtime?.maps?.places?.Autocomplete) return []
+      const autocomplete = new runtime.maps.places.Autocomplete(input, { fields: ["formatted_address", "name", "place_id"], types: ["geocode"] })
+      const listener = autocomplete.addListener("place_changed", () => {
+        const place = autocomplete.getPlace()
+        const value = place.formatted_address || place.name
+        if (value) onLocationSelect(value, target)
+      })
+      return [listener]
+    })
+    return () => {
+      listeners.forEach(listener => listener?.remove?.())
+      if (mapsFailedRef.current) {
+        for (const [input, placeholder] of [[pickupInputRef.current, labels.pickup], [dropoffInputRef.current, labels.destination]] as const) {
+          if (!input) continue
+          input.disabled = false
+          input.placeholder = placeholder
+          input.classList.remove("pac-target-input", "gm-err-autocomplete")
+          input.style.removeProperty("background-image")
+        }
+      }
     }
-  }, [mapReady, pickup, dropoff, currentLocation])
+  }, [googleKey, mapReady, mapsFailed, onLocationSelect, pickupInputRef, dropoffInputRef])
 
   const recenter = useCallback(() => {
     if (mapInstance.current) {
@@ -153,7 +228,7 @@ export function BookingMap({ pickup, dropoff, language, labels, onUseMe }: Booki
       : { oldPort: "OLD PORT", downtown: "DOWNTOWN", airport: "YUL AIRPORT", market: "MARCHÉ CENTRAL", mount: "MOUNT ROYAL" }
 
   return <section className="map-stage" aria-label={`${labels.pickup}: ${pickup}; ${labels.destination}: ${dropoff}`}>
-    {googleKey && <div ref={mapElement} className={`google-map${mapReady ? " ready" : ""}`} aria-label="Interactive Google map" />}
+    {googleKey && !mapsFailed && <div ref={mapElement} className={`google-map${mapReady ? " ready" : ""}`} aria-label="Interactive Google map" />}
     {!mapReady && <svg className="map-canvas" viewBox="0 0 900 600" preserveAspectRatio="none" role="img" aria-label={`${city} street map showing route from ${pickup} to ${dropoff}`}>
       <defs>
         <pattern id="street-grid" width="116" height="92" patternUnits="userSpaceOnUse" patternTransform="rotate(-13)"><path d="M 0 12 H 116 M 0 35 H 116 M 0 58 H 116 M 0 81 H 116 M 18 0 V 92 M 53 0 V 92 M 88 0 V 92" fill="none" stroke="#fff" strokeWidth="5" /><path d="M 0 23 H 116 M 0 70 H 116 M 35 0 V 92 M 72 0 V 92" fill="none" stroke="#77858a" strokeWidth="1.5" /></pattern>
@@ -173,7 +248,8 @@ export function BookingMap({ pickup, dropoff, language, labels, onUseMe }: Booki
       </g>
     </svg>}
     <div className="map-city-tag"><span className="map-live-dot"/>{city}<span className="map-city-divider">·</span>{toronto ? "ONTARIO" : "QUÉBEC"}</div>
-    {locationStatus === "fallback" && <div className="location-notice" role="status">{labels.locationNotice}</div>}
+    {routeSummary && <div className="map-route-summary" aria-live="polite"><span className="route-summary-dot"/><span>{labels.route}</span><strong>{routeSummary.distanceKm.toFixed(1)} km</strong><i aria-hidden="true">·</i><strong>{routeSummary.durationMinutes >= 60 ? `${Math.floor(routeSummary.durationMinutes / 60)} h ${Math.round(routeSummary.durationMinutes % 60)} min` : `${Math.round(routeSummary.durationMinutes)} min`}</strong></div>}
+    {mapsFailed ? <div className="location-notice map-api-notice" role="status">{labels.mapApiNotice}</div> : locationStatus === "fallback" && <div className="location-notice" role="status">{labels.locationNotice}</div>}
     <div className="map-controls" aria-label="Map controls"><button onClick={zoomIn} aria-label="Zoom in"><Plus size={17}/></button><button onClick={zoomOut} aria-label="Zoom out"><Minus size={17}/></button><button onClick={recenter} aria-label={labels.recenter}><Crosshair size={16}/></button></div>
     <button className="me-location-button" onClick={useMe}><span className="me-button-dot"/><span><strong>{labels.me}</strong><small>{labels.myLocation}</small></span><Crosshair size={17}/></button>
     <div className="map-legend"><span className="legend-pin pickup-legend"/>{labels.pickup}<span className="legend-pin dropoff-legend"/>{labels.destination}</div>

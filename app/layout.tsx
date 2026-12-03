@@ -6,8 +6,8 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" })
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" })
 
 export const metadata: Metadata = {
-  title: "Youber — Montreal, made easy",
-  description: "Private rides, mini moves, and personal shopping in Montreal and beyond.",
+  title: "Youber — Rides, moves & errands in Montréal",
+  description: "Book a Kia Carnival ride, mini move, or personal shopping service across Montréal and Toronto. See your route and fare upfront.",
 }
 
 export const viewport: Viewport = {

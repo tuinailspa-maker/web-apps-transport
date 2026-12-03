@@ -50,6 +50,8 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
   const dropoffMarker = useRef<any>(null)
   const directionsRenderer = useRef<any>(null)
   const directionsService = useRef<any>(null)
+  const routeBounds = useRef<any>(null)
+  const routeRequestId = useRef(0)
   const googleKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
 
   useEffect(() => {
@@ -134,6 +136,7 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
   }, [googleKey, labels.destination, labels.me, labels.pickup])
 
   useEffect(() => {
+    const requestId = ++routeRequestId.current
     if (!mapReady || !mapInstance.current) return
     const runtime = (window as Window & { google?: any }).google
     if (!runtime || !directionsService.current || !directionsRenderer.current || !pickup.trim() || !dropoff.trim()) return
@@ -151,10 +154,20 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
         travelMode: runtime.maps.TravelMode.DRIVING,
         drivingOptions: { departureTime: new Date(), trafficModel: "best_guess" },
       }, (result: any, status: string) => {
-        if (status !== "OK" || !result?.routes?.[0]?.legs?.[0]) return
+        if (requestId !== routeRequestId.current) return
+        if (status !== "OK" || !result?.routes?.[0]?.legs?.[0]) {
+          mapsFailedRef.current = true
+          setMapsFailed(true)
+          setMapReady(false)
+          setRouteSummary(null)
+          return
+        }
         directionsRenderer.current.setDirections(result)
         const bounds = result.routes[0].bounds
-        if (bounds) mapInstance.current.fitBounds(bounds, 64)
+        if (bounds) {
+          routeBounds.current = bounds
+          mapInstance.current.fitBounds(bounds, 64)
+        }
         const leg = result.routes[0].legs[0]
         const distanceKm = leg.distance.value / 1000
         const durationMinutes = (leg.duration_in_traffic ?? leg.duration).value / 60
@@ -166,6 +179,25 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
     }, 350)
     return () => window.clearTimeout(timer)
   }, [mapReady, pickup, dropoff, currentLocation, onRouteMetrics])
+
+  useEffect(() => {
+    if (!mapReady || !mapElement.current || !mapInstance.current) return
+    const runtime = (window as Window & { google?: any }).google
+    let resizeFrame = 0
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(resizeFrame)
+      resizeFrame = window.requestAnimationFrame(() => {
+        if (!mapInstance.current) return
+        runtime?.maps?.event?.trigger(mapInstance.current, "resize")
+        if (routeBounds.current) mapInstance.current.fitBounds(routeBounds.current, 64)
+      })
+    })
+    observer.observe(mapElement.current)
+    return () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(resizeFrame)
+    }
+  }, [mapReady])
 
   useEffect(() => {
     if (!mapReady || !googleKey || mapsFailed) return
@@ -250,7 +282,7 @@ export function BookingMap({ pickup, dropoff, language, labels, pickupInputRef, 
     </svg>}
     <div className="map-city-tag"><span className="map-live-dot"/>{city}<span className="map-city-divider">·</span>{toronto ? "ONTARIO" : "QUÉBEC"}</div>
     {routeSummary && <div className="map-route-summary" aria-live="polite"><span className="route-summary-dot"/><span>{labels.route}</span><strong>{routeSummary.distanceKm.toFixed(1)} km</strong><i aria-hidden="true">·</i><strong>{routeSummary.durationMinutes >= 60 ? `${Math.floor(routeSummary.durationMinutes / 60)} h ${Math.round(routeSummary.durationMinutes % 60)} min` : `${Math.round(routeSummary.durationMinutes)} min`}</strong><em className="traffic-badge">{labels.traffic}</em></div>}
-    {mapsFailed ? <div className="location-notice map-api-notice" role="status">{labels.mapApiNotice}</div> : locationStatus === "fallback" && <div className="location-notice" role="status">{labels.locationNotice}</div>}
+    {!googleKey || mapsFailed ? <div className="location-notice map-api-notice" role="status">{labels.mapApiNotice}</div> : locationStatus === "fallback" && <div className="location-notice" role="status">{labels.locationNotice}</div>}
     <div className="map-controls" aria-label="Map controls"><button onClick={zoomIn} aria-label="Zoom in"><Plus size={17}/></button><button onClick={zoomOut} aria-label="Zoom out"><Minus size={17}/></button><button onClick={recenter} aria-label={labels.recenter}><Crosshair size={16}/></button></div>
     <button className="me-location-button" onClick={useMe}><span className="me-button-dot"/><span><strong>{labels.me}</strong><small>{labels.myLocation}</small></span><Crosshair size={17}/></button>
     <div className="map-legend"><span className="legend-pin pickup-legend"/>{labels.pickup}<span className="legend-pin dropoff-legend"/>{labels.destination}</div>

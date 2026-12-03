@@ -3,10 +3,11 @@
 import { useCallback, useMemo, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { BookingMap } from "@/components/booking-map"
-import { CustomRequestModal } from "@/components/custom-request-modal"
+import { CardHoldForm } from "@/components/card-hold-form"
+import { CustomRequestModal, type CustomRequestDraft } from "@/components/custom-request-modal"
 
 type Language = "EN" | "FR" | "VI"
-type Service = "ride" | "cargo" | "shop"
+type Service = "cargo" | "shop"
 type T = { [key: string]: string }
 
 const BETA_TAX_RATE = 0
@@ -46,6 +47,75 @@ const services: { id: Service; icon: typeof CarFront }[] = [
   { id: "shop", icon: ShoppingBasket },
 ]
 
+const extraCopy: Record<Language, T> = {
+  EN: {
+    cashFirst: "Cash-first · no upfront charge",
+    cardHoldPolicy: "Temporary card authorization only. Released after cash is received; captured manually only for a late cancellation or no-show.",
+    prepareHold: "Prepare secure card hold",
+    authorizeHold: "Authorize card hold",
+    holdProcessing: "Processing securely…",
+    holdReady: "Card authorization active",
+    holdError: "The card authorization could not be completed. Try again or choose cash.",
+    holdAmount: "Temporary authorization",
+    cardSecurityNote: "Stripe securely collects card details. This amount is authorized, not charged upfront.",
+    releaseError: "The authorization could not be released. Please try again or release it in Stripe.",
+    manualCaptureNotice: "For a late cancellation or no-show only, review and capture this authorization manually in Stripe Dashboard.",
+    fuelDown: "Reduce fuel price by $0.05/L",
+    fuelUp: "Increase fuel price by $0.05/L",
+    fuelReset: "Apply today’s default · $1.65/L",
+    completedCash: "Done · cash paid",
+    customSettlement: "Settlement & guarantee",
+    customCashFirst: "Cash-first",
+    customCardHold: "Card authorization hold",
+    customInterac: "Interac e-Transfer deposit",
+    customSubmit: "Continue with request",
+  },
+  FR: {
+    cashFirst: "Comptant d’abord · aucun débit à l’avance",
+    cardHoldPolicy: "Préautorisation temporaire seulement. Libérée après réception du paiement comptant; débitée manuellement uniquement en cas d’annulation tardive ou d’absence.",
+    prepareHold: "Préparer la préautorisation",
+    authorizeHold: "Autoriser la préautorisation",
+    holdProcessing: "Traitement sécurisé…",
+    holdReady: "Préautorisation active",
+    holdError: "La préautorisation n’a pas pu être effectuée. Réessayez ou choisissez le paiement comptant.",
+    holdAmount: "Préautorisation temporaire",
+    cardSecurityNote: "Stripe recueille les renseignements de carte de façon sécurisée. Le montant est autorisé, non débité à l’avance.",
+    releaseError: "La préautorisation n’a pas pu être libérée. Réessayez ou libérez-la dans Stripe.",
+    manualCaptureNotice: "En cas d’annulation tardive ou d’absence seulement, vérifiez et débitez manuellement cette autorisation dans le tableau de bord Stripe.",
+    fuelDown: "Réduire le prix du carburant de 0,05 $/L",
+    fuelUp: "Augmenter le prix du carburant de 0,05 $/L",
+    fuelReset: "Appliquer le prix par défaut · 1,65 $/L",
+    completedCash: "Terminé · paiement comptant reçu",
+    customSettlement: "Paiement et garantie",
+    customCashFirst: "Comptant d’abord",
+    customCardHold: "Préautorisation de carte",
+    customInterac: "Dépôt Interac e-Transfer",
+    customSubmit: "Continuer avec la demande",
+  },
+  VI: {
+    cashFirst: "Ưu tiên tiền mặt · không thu trước",
+    cardHoldPolicy: "Chỉ giữ tiền tạm thời trên thẻ. Hoàn giữ sau khi nhận tiền mặt; chỉ thu thủ công khi hủy muộn hoặc khách vắng mặt.",
+    prepareHold: "Chuẩn bị giữ thẻ an toàn",
+    authorizeHold: "Xác nhận giữ thẻ",
+    holdProcessing: "Đang xử lý an toàn…",
+    holdReady: "Đã giữ thẻ tạm thời",
+    holdError: "Không thể hoàn tất giữ thẻ. Hãy thử lại hoặc chọn tiền mặt.",
+    holdAmount: "Khoản giữ tạm thời",
+    cardSecurityNote: "Stripe thu thập thông tin thẻ an toàn. Khoản tiền chỉ được giữ, không bị trừ trước.",
+    releaseError: "Không thể hoàn giữ thẻ. Hãy thử lại hoặc hoàn giữ trong Stripe.",
+    manualCaptureNotice: "Chỉ khi hủy muộn hoặc khách vắng mặt, hãy kiểm tra và thu khoản này thủ công trong Stripe Dashboard.",
+    fuelDown: "Giảm giá nhiên liệu $0,05/L",
+    fuelUp: "Tăng giá nhiên liệu $0,05/L",
+    fuelReset: "Áp dụng giá mặc định hôm nay · $1,65/L",
+    completedCash: "Hoàn tất · đã nhận tiền mặt",
+    customSettlement: "Thanh toán & đảm bảo",
+    customCashFirst: "Ưu tiên tiền mặt",
+    customCardHold: "Giữ thẻ tạm thời",
+    customInterac: "Đặt cọc Interac e-Transfer",
+    customSubmit: "Tiếp tục với yêu cầu",
+  },
+}
+
 function Field({ label, children, full = false }: { label: string; children: React.ReactNode; full?: boolean }) {
   return <div className={`field${full ? " full" : ""}`}><label>{label}</label>{children}</div>
 }
@@ -57,16 +127,18 @@ export default function TransportBookingApp() {
   const [admin, setAdmin] = useState(false)
   const [booking, setBooking] = useState(false)
   const [status, setStatus] = useState(0)
-  const [guarantee, setGuarantee] = useState("hold")
+  const [guarantee, setGuarantee] = useState<"cash" | "hold" | "interac">("cash")
+  const [holdDetails, setHoldDetails] = useState<{ paymentIntentId: string; clientSecret: string; bookingId: string; amount: number; dashboardUrl: string } | null>(null)
+  const [holdReleased, setHoldReleased] = useState(false)
+  const [releaseError, setReleaseError] = useState("")
   const [helpLoading, setHelpLoading] = useState(false)
   const [budget, setBudget] = useState(120)
   const [fuelPrice, setFuelPrice] = useState(1.65)
   const [tipRate, setTipRate] = useState(0)
   const [customRequestOpen, setCustomRequestOpen] = useState(false)
+  const [customRequestDraft, setCustomRequestDraft] = useState<CustomRequestDraft | null>(null)
   const [bookingDate, setBookingDate] = useState("2026-12-18")
   const [timeSlot, setTimeSlot] = useState("10:30")
-  const [passengers, setPassengers] = useState(2)
-  const [luggage, setLuggage] = useState(2)
   const [cancelled, setCancelled] = useState(false)
   const [toast, setToast] = useState("")
   const [sheetExpanded, setSheetExpanded] = useState(true)
@@ -77,6 +149,7 @@ export default function TransportBookingApp() {
   const dropoffInputRef = useRef<HTMLInputElement>(null)
   const customRequestButtonRef = useRef<HTMLButtonElement>(null)
   const t = copy[language]
+  const extra = extraCopy[language]
   const isToronto = dropoff.toLowerCase().includes("toronto") || pickup.toLowerCase().includes("toronto")
   const estimatedDistanceKm = isToronto ? 545 : pickup.toLowerCase().includes("yul") || dropoff.toLowerCase().includes("yul") ? 23 : pickup.toLowerCase().includes("costco") || dropoff.toLowerCase().includes("costco") ? 16 : 12
   const estimatedDurationMinutes = isToronto ? 330 : pickup.toLowerCase().includes("yul") || dropoff.toLowerCase().includes("yul") ? 35 : 28
@@ -85,7 +158,6 @@ export default function TransportBookingApp() {
   const fuelLiters = distanceKm * (isToronto ? 8 : 7.8) / 100
   const fuelCost = fuelLiters * fuelPrice
   const fareFor = (serviceType: Service) => {
-    if (serviceType === "ride") return 8 + 1.6 * distanceKm + 0.35 * durationMinutes + fuelCost
     if (serviceType === "cargo") return 20 + 1.8 * distanceKm + 0.25 * durationMinutes + fuelCost + (helpLoading ? 20 : 0)
     return 18 + 1.5 * distanceKm + 0.2 * durationMinutes + fuelCost
   }
@@ -101,57 +173,131 @@ export default function TransportBookingApp() {
   const timeLabel = language === "FR" ? ({ "08:00": "8 h", "10:30": "10 h 30", "13:00": "13 h", "16:00": "16 h" }[timeSlot] ?? timeSlot) : language === "VI" ? ({ "08:00": "08:00", "10:30": "10:30", "13:00": "13:00", "16:00": "16:00" }[timeSlot] ?? timeSlot) : ({ "08:00": "8:00 AM", "10:30": "10:30 AM", "13:00": "1:00 PM", "16:00": "4:00 PM" }[timeSlot] ?? timeSlot)
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2800) }
+  const releaseAuthorizedHold = async () => {
+    if (!holdDetails || guarantee !== "hold" || holdReleased) return true
+    setReleaseError("")
+    try {
+      const response = await fetch("/api/release-hold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentIntentId: holdDetails.paymentIntentId, clientSecret: holdDetails.clientSecret, bookingId: holdDetails.bookingId }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || extra.releaseError)
+      setHoldReleased(true)
+      return true
+    } catch (error) {
+      setReleaseError(error instanceof Error ? error.message : extra.releaseError)
+      return false
+    }
+  }
+  const markCashReceived = async () => {
+    const released = await releaseAuthorizedHold()
+    if (!released) return
+    setCancelled(false)
+    setStatus(3)
+    notify(guarantee === "hold" ? t.releasedToast : guarantee === "interac" ? t.interacCompletedToast : extra.completedCash)
+  }
+  const changeGuarantee = async (next: "cash" | "hold" | "interac") => {
+    const released = await releaseAuthorizedHold()
+    if (!released) return
+    setHoldDetails(null)
+    setHoldReleased(false)
+    setGuarantee(next)
+  }
   const closeCustomRequest = () => {
     setCustomRequestOpen(false)
     window.requestAnimationFrame(() => customRequestButtonRef.current?.focus())
   }
+  const submitCustomRequest = (request: CustomRequestDraft) => {
+    const requestedService: Service = request.requestType === "shop" ? "shop" : "cargo"
+    const torontoRoute = `${request.pickup} ${request.dropoff}`.toLowerCase().includes("toronto")
+    setCustomRequestDraft(request)
+    setPickup(request.pickup)
+    setDropoff(request.dropoff)
+    setBookingDate(request.date)
+    setTimeSlot(request.time)
+    setService(requestedService)
+    setGuarantee(request.guarantee === "interac" && requestedService !== "shop" && !torontoRoute ? "cash" : request.guarantee)
+    setHoldDetails(null)
+    setHoldReleased(false)
+    setBooking(false)
+    setStep(2)
+    closeCustomRequest()
+  }
   const handleRouteMetrics = useCallback((distanceKm: number, durationMinutes: number) => setRouteMetrics({ distanceKm, durationMinutes }), [])
   const handleLocationSelect = useCallback((value: string, target: "pickup" | "dropoff") => {
+    if (holdDetails && !holdReleased) return
     if (target === "pickup") setPickup(value)
     else setDropoff(value)
     setRouteMetrics(null)
-  }, [])
+  }, [holdDetails, holdReleased])
   const setLocation = (value: string, target: "pickup" | "dropoff") => {
+    if (holdDetails && !holdReleased) return
     setRouteMetrics(null)
     const nextPickup = target === "pickup" ? value : pickup
     const nextDropoff = target === "dropoff" ? value : dropoff
     const nextIsToronto = nextPickup.toLowerCase().includes("toronto") || nextDropoff.toLowerCase().includes("toronto")
-    if (guarantee === "interac" && service !== "shop" && !nextIsToronto) setGuarantee("hold")
+    if (guarantee === "interac" && service !== "shop" && !nextIsToronto) setGuarantee("cash")
     if (target === "pickup") setPickup(value)
     else setDropoff(value)
   }
+  const customRequestTypeLabel = (requestType: string) => ({
+    cargo: t.requestCargo,
+    shop: t.requestShop,
+    "multi-stop": t.requestMultiStop,
+    intercity: t.requestIntercity,
+    other: t.requestOther,
+  })[requestType] ?? t.requestOther
 
   return <div className="app-shell">
-    <header className="topbar"><div className="topbar-inner">
-      <div className="brand"><div className="brand-mark"><CarFront size={21}/></div><div><div className="brand-name">youber</div><div className="brand-sub">{t.navSub}</div></div><span className="beta-pill">{t.beta}</span></div>
-      <div className="top-actions"><div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => setLanguage(lang)} aria-pressed={language === lang}>{lang}</button>)}</div><button className="role-button" onClick={() => setAdmin(!admin)}><Users size={15}/><span>{admin ? t.customer : t.driver}</span></button></div>
-    </div></header>
     <main>
       <section className="map-booking" aria-label={t.whereTo}>
         <div className="map-topline"><span className="eyebrow"><span className="map-live-dot"/>{t.whereTo}</span><span className="vehicle-pill"><CarFront size={15}/>{t.vehicle}</span></div>
         <BookingMap pickup={pickup} dropoff={dropoff} language={language} pickupInputRef={pickupInputRef} dropoffInputRef={dropoffInputRef} onRouteMetrics={handleRouteMetrics} onLocationSelect={handleLocationSelect} onUseMe={value => setLocation(value, "pickup")} labels={{ airport: t.mapAirport, downtown: t.mapDowntown, costco: t.mapCostco, toronto: t.mapToronto, pickup: t.mapPickup, destination: t.mapDestination, recenter: t.mapRecenter, me: t.mapMe, myLocation: t.mapMyLocation, locationNotice: t.mapLocationNotice, route: t.mapRoute, traffic: t.mapTraffic, mapApiNotice: t.mapApiNotice }} />
-        <div className={`booking-sheet${sheetExpanded ? " expanded" : " collapsed"}`}>
+        <aside className="booking-sidebar">
+          <header className="topbar"><div className="topbar-inner">
+            <div className="brand"><div className="brand-mark"><CarFront size={21}/></div><div><div className="brand-name">youber</div><div className="brand-sub">{t.navSub}</div></div><span className="beta-pill">{t.beta}</span></div>
+            <div className="top-actions"><div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => setLanguage(lang)} aria-pressed={language === lang}>{lang}</button>)}</div><button className="role-button" onClick={() => setAdmin(!admin)}><Users size={15}/><span>{admin ? t.customer : t.driver}</span></button></div>
+          </div></header>
+          <div className={`booking-sheet${sheetExpanded ? " expanded" : " collapsed"}`}>
           <button className="sheet-handle" aria-label={sheetExpanded ? "Collapse booking options" : "Expand booking options"} aria-expanded={sheetExpanded} onClick={() => setSheetExpanded(!sheetExpanded)}><span/></button>
           <div className="route-metrics"><div><span className="metric-icon"><Route size={16}/></span><span><strong>{distanceKm.toFixed(1)} km</strong><small>{t.mapDistance}</small></span></div><div><span className="metric-icon"><Clock4 size={16}/></span><span><strong>{durationMinutes >= 60 ? `${Math.floor(durationMinutes / 60)} h ${Math.round(durationMinutes % 60)} min` : `${Math.round(durationMinutes)} min`}</strong><small>{routeMetrics ? t.mapTraffic : t.mapDuration}</small></span></div><span className="metric-city">{isToronto ? "MTL → TOR" : "MONTRÉAL"}</span></div>
           {sheetExpanded && <div className="sheet-content">
             <div className="destination-fields">
-              <label className="map-field"><span className="field-marker pickup-marker"/><span className="map-field-label">{t.pickup}</span><input ref={pickupInputRef} aria-label={t.pickup} value={pickup} onChange={event => setLocation(event.target.value, "pickup")} placeholder={t.pickup}/></label>
+              <label className="map-field"><span className="field-marker pickup-marker"/><span className="map-field-label">{t.pickup}</span><input ref={pickupInputRef} aria-label={t.pickup} value={pickup} onChange={event => setLocation(event.target.value, "pickup")} placeholder={t.pickup} readOnly={Boolean(holdDetails && !holdReleased)}/></label>
               <span className="route-connector" aria-hidden="true"/>
-              <label className="map-field"><span className="field-marker dropoff-marker"/><span className="map-field-label">{t.dropoff}</span><input ref={dropoffInputRef} aria-label={t.dropoff} value={dropoff} onChange={event => setLocation(event.target.value, "dropoff")} placeholder={t.dropoff}/></label>
+              <label className="map-field"><span className="field-marker dropoff-marker"/><span className="map-field-label">{t.dropoff}</span><input ref={dropoffInputRef} aria-label={t.dropoff} value={dropoff} onChange={event => setLocation(event.target.value, "dropoff")} placeholder={t.dropoff} readOnly={Boolean(holdDetails && !holdReleased)}/></label>
             </div>
-            <div className="preset-row" aria-label={t.quick}>{[t.mapAirport, t.mapDowntown, t.mapCostco, t.mapToronto].map((location, index) => <button type="button" key={location} className={`preset-chip${dropoff === ["YUL Airport", "Downtown Montreal", "Costco Marché Central", "Toronto"][index] ? " active" : ""}`} onClick={() => setLocation(["YUL Airport", "Downtown Montreal", "Costco Marché Central", "Toronto"][index], "dropoff")}><MapPin size={13}/>{location}</button>)}</div>
+            <div className="preset-row" aria-label={t.quick}>{[t.mapAirport, t.mapDowntown, t.mapCostco, t.mapToronto].map((location, index) => <button type="button" key={location} disabled={Boolean(holdDetails && !holdReleased)} className={`preset-chip${dropoff === ["YUL Airport", "Downtown Montreal", "Costco Marché Central", "Toronto"][index] ? " active" : ""}`} onClick={() => setLocation(["YUL Airport", "Downtown Montreal", "Costco Marché Central", "Toronto"][index], "dropoff")}><MapPin size={13}/>{location}</button>)}</div>
             <div className="tier-heading"><div><span className="section-kicker">{t.servicesKicker}</span><h2>{t.servicesTitle}</h2></div><span className="currency-tag">CAD</span></div>
             <div className="tier-list">{services.map(({ id, icon: Icon }) => <div className={`tier-card${service === id ? " selected" : ""}`} key={id}>
-              <button className="tier-select" aria-pressed={service === id} onClick={() => { setService(id); setStep(1); setGuarantee(id === "shop" ? "interac" : "hold") }}><span className="tier-icon"><Icon size={19}/></span><span className="tier-info"><strong>{id === "ride" ? t.tierRide : id === "cargo" ? t.tierCargo : t.tierShop}</strong><small>{id === "ride" ? t.rideDesc : id === "cargo" ? t.cargoDesc : t.shopDesc}</small></span><span className="tier-price"><strong>${(fareFor(id)).toFixed(2)}</strong><small>CAD</small></span><span className={`tier-radio${service === id ? " checked" : ""}`}>{service === id && <Check size={13}/>}</span></button>
-              {service === id && <details className="fare-details"><summary>{t.breakdown}<span>+</span></summary><div className="fare-rows">{id === "ride" ? <><div><span>{t.baseFare}</span><strong>$8.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.6).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .35).toFixed(2)}</strong></div></> : id === "cargo" ? <><div><span>{t.baseFare}</span><strong>$20.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.8).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .25).toFixed(2)}</strong></div>{helpLoading && <div><span>{t.loadingFee}</span><strong>$20.00</strong></div>}</> : <><div><span>{t.shoppingFee}</span><strong>$18.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.5).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .2).toFixed(2)}</strong></div></>}<div><span>{t.fuelEstimate} · {fuelLiters.toFixed(2)} L</span><strong>${fuelCost.toFixed(2)}</strong></div><div><span>{t.subtotal}</span><strong>${subtotal.toFixed(2)}</strong></div><div><span>{t.tip} · {tipRate}%</span><strong>${tipAmount.toFixed(2)}</strong></div><div className="fare-breakdown-total"><span>{t.estimatedTotal}</span><strong>${estimatedTotal.toFixed(2)}</strong></div></div></details>}
+              <button className="tier-select" disabled={Boolean(holdDetails && !holdReleased)} aria-pressed={service === id} onClick={() => { setService(id); setStep(1); setGuarantee("cash"); setHoldDetails(null); setHoldReleased(false); setCustomRequestDraft(null) }}><span className="tier-icon"><Icon size={19}/></span><span className="tier-info"><strong>{id === "cargo" ? t.tierCargo : t.tierShop}</strong><small>{id === "cargo" ? t.cargoDesc : t.shopDesc}</small></span><span className="tier-price"><strong>${(fareFor(id)).toFixed(2)}</strong><small>CAD</small></span><span className={`tier-radio${service === id ? " checked" : ""}`}>{service === id && <Check size={13}/>}</span></button>
+              {service === id && <details className="fare-details"><summary>{t.breakdown}<span>+</span></summary><div className="fare-rows">{id === "cargo" ? <><div><span>{t.baseFare}</span><strong>$20.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.8).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .25).toFixed(2)}</strong></div>{helpLoading && <div><span>{t.loadingFee}</span><strong>$20.00</strong></div>}</> : <><div><span>{t.shoppingFee}</span><strong>$18.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.5).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .2).toFixed(2)}</strong></div></>}<div><span>{t.fuelEstimate} · {fuelLiters.toFixed(2)} L</span><strong>${fuelCost.toFixed(2)}</strong></div><div><span>{t.subtotal}</span><strong>${subtotal.toFixed(2)}</strong></div><div><span>{t.tip} · {tipRate}%</span><strong>${tipAmount.toFixed(2)}</strong></div><div className="fare-breakdown-total"><span>{t.estimatedTotal}</span><strong>${estimatedTotal.toFixed(2)}</strong></div></div></details>}
             </div>)}</div>
-            <button ref={customRequestButtonRef} className="custom-request-button" type="button" onClick={() => setCustomRequestOpen(true)}><span>{t.customRequest}</span><ArrowRight size={16}/></button>
-            <label className="fuel-price-field"><span><strong>{t.fuelPrice}</strong><small>{t.fuelModel}</small></span><span className="fuel-price-input"><input aria-label={t.fuelPrice} type="number" min="0" step="0.01" value={fuelPrice} onChange={event => setFuelPrice(Math.max(0, Number(event.target.value) || 0))}/><span>CAD/L</span></span></label>
+            <div className="fuel-price-field"><span className="fuel-copy"><label htmlFor="fuel-price"><strong>{t.fuelPrice}</strong></label><small>{t.fuelModel}</small></span><div className="fuel-price-tools"><div className="fuel-adjust-buttons"><button type="button" aria-label={extra.fuelDown} onClick={() => setFuelPrice(value => Math.max(0, Math.round((value - 0.05) * 100) / 100))}>−0.05</button><button type="button" aria-label={extra.fuelUp} onClick={() => setFuelPrice(value => Math.min(5, Math.round((value + 0.05) * 100) / 100))}>+0.05</button><button type="button" onClick={() => setFuelPrice(1.65)}>{extra.fuelReset}</button></div><span className="fuel-price-input"><input id="fuel-price" type="number" min="0" max="5" step="0.01" value={fuelPrice} onChange={event => setFuelPrice(Math.min(5, Math.max(0, Number(event.target.value) || 0)))}/><span>CAD/L</span></span></div></div>
             {service === "cargo" && <label className="loading-option"><input type="checkbox" checked={helpLoading} onChange={event => setHelpLoading(event.target.checked)}/><span>{t.loading}</span><strong>+$20</strong></label>}
             {service === "shop" && <label className="budget-option"><span>{t.budget}</span><span className="budget-input"><span>$</span><input id="budget" aria-label={t.budget} type="number" min="0" value={budget} onChange={event => setBudget(Math.max(0, Number(event.target.value) || 0))}/><small>CAD</small></span></label>}
-            <div className="payment-strip"><div className="payment-guarantee"><span className="payment-label">{t.upfront}</span><strong>{service === "shop" ? `$${budget.toFixed(2)} CAD` : guarantee === "interac" && isToronto ? "$75 CAD · Interac" : `$${holdAmount} CAD · ${t.cardHold}`}</strong><small>{service === "shop" ? t.budgetUpfront : isToronto && guarantee === "interac" ? t.interac : t.holdDesc.split(".")[0]}</small></div><div className="payment-divider"/><div className="payment-cash"><span className="payment-label">{t.dueCompletion}</span><strong>${cashDue.toFixed(2)} <small>CAD</small></strong><small>{t.cashDesc}</small></div></div>
+            <div className="payment-strip"><div className="payment-guarantee"><span className="payment-label">{t.upfront}</span><strong>{guarantee === "hold" ? `$${holdAmount} CAD · ${t.cardHold}` : guarantee === "interac" ? `${service === "shop" ? `$${budget.toFixed(2)}` : "$75"} CAD · Interac` : extra.cashFirst}</strong><small>{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : t.cashDesc}</small></div><div className="payment-divider"/><div className="payment-cash"><span className="payment-label">{t.dueCompletion}</span><strong>${cashDue.toFixed(2)} <small>CAD</small></strong><small>{t.cashDesc}</small></div></div>
+            <section className="booking-payment-controls" aria-label={t.guarantee}>
+              <div className="guarantee-title"><ShieldCheck size={17}/>{t.guarantee}</div>
+              <div className="guarantee-options">
+                <label className={`guarantee-card${guarantee === "cash" ? " selected" : ""}`}><input type="radio" name="guarantee" value="cash" checked={guarantee === "cash"} onChange={() => void changeGuarantee("cash")}/><span><strong>{extra.cashFirst}</strong><span>{t.cashDesc}</span></span></label>
+                <label className={`guarantee-card${guarantee === "hold" ? " selected" : ""}`}><input type="radio" name="guarantee" value="hold" checked={guarantee === "hold"} onChange={() => void changeGuarantee("hold")}/><span><strong>{t.cardHold} · {t.localHold}</strong><span>{extra.cardHoldPolicy}</span></span></label>
+                <label className={`guarantee-card${guarantee === "interac" ? " selected" : ""}`}><input type="radio" name="guarantee" value="interac" checked={guarantee === "interac"} onChange={() => void changeGuarantee("interac")} disabled={!interacEligible}/><span><strong>{t.interac}</strong><span>{t.interacDesc}</span>{!interacEligible && <span className="option-hint">{t.interacUnavailable}</span>}</span></label>
+              </div>
+              {guarantee === "hold" && (holdDetails ? <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>${(holdDetails.amount / 100).toFixed(2)} CAD · {extra.cardHoldPolicy}</small></span></div> : <CardHoldForm service={service} pickup={pickup} dropoff={dropoff} labels={{ prepareHold: extra.prepareHold, authorizeHold: extra.authorizeHold, holdProcessing: extra.holdProcessing, holdReady: extra.holdReady, holdError: extra.holdError, holdAmount: extra.holdAmount, cardSecurityNote: extra.cardSecurityNote }} onAuthorized={details => { setHoldDetails(details); setHoldReleased(false); notify(extra.holdReady) }}/>) }
+              {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
+              <div className="fare-adjustments">
+                <div className="tip-control"><span className="tip-control-label">{t.tip}</span><div className="tip-presets" role="group" aria-label={t.tip}>{[0, 5, 10, 15].map(rate => <button type="button" key={rate} className={tipRate === rate ? "active" : ""} aria-pressed={tipRate === rate} onClick={() => setTipRate(rate)}>{rate}%</button>)}</div><label className="fare-adjustment-field"><span>{t.customPercent}</span><span className="percent-input"><input aria-label={`${t.tip} ${t.customPercent}`} type="number" min="0" max="100" step="0.01" value={tipRate} onChange={event => setTipRate(Math.min(100, Math.max(0, Number(event.target.value) || 0)))}/><span>%</span></span></label><small className="tip-cash-note">{t.tipCashNote}</small></div>
+              </div>
+              <div className="summary-line"><span>{t.subtotal}</span><strong>${subtotal.toFixed(2)} CAD</strong></div>
+              <div className="summary-line"><span>{t.tip} · {tipRate}%</span><strong>${tipAmount.toFixed(2)} CAD</strong></div>
+              <div className="summary-line fare-grand-total"><span>{t.estimatedTotal}</span><strong>${estimatedTotal.toFixed(2)} CAD</strong></div>
+            </section>
+            <button ref={customRequestButtonRef} className="custom-request-button" type="button" disabled={Boolean(holdDetails && !holdReleased)} onClick={() => setCustomRequestOpen(true)}><span>{t.customRequest}</span><ArrowRight size={16}/></button>
           </div>}
-        </div>
+        </div></aside>
       </section>
 
       <div className="section-head"><div><div className="section-kicker">{t.stepOne}</div><h2 className="section-title">{t.stepOneSub}</h2></div><div className="section-caption">{t.vehicle}</div></div>
@@ -163,44 +309,35 @@ export default function TransportBookingApp() {
             <div className="field-grid">
               <Field label={t.date}><div className="input-wrap"><CalendarDays size={15}/><input aria-label={t.date} type="date" value={bookingDate} onChange={e => setBookingDate(e.target.value)}/></div></Field>
               <Field label={t.time}><div className="input-wrap"><Clock3 size={15}/><select aria-label={t.time} value={timeSlot} onChange={e => setTimeSlot(e.target.value)}><option value="08:00">8:00 AM</option><option value="10:30">10:30 AM</option><option value="13:00">1:00 PM</option><option value="16:00">4:00 PM</option></select></div></Field>
-              {service === "ride" && <><Field label={t.passenger}><select aria-label={t.passenger} value={passengers} onChange={e => setPassengers(Number(e.target.value))}>{[1,2,3,4,5,6,7].map(n => <option key={n} value={n}>{n}</option>)}</select></Field><Field label={t.luggage}><select aria-label={t.luggage} value={luggage} onChange={e => setLuggage(Number(e.target.value))}>{[0,1,2,3,4,5,6,7].map(n => <option key={n} value={n}>{n}</option>)}</select></Field></>}
               {service === "cargo" && <><Field label={t.itemDesc}><input aria-label={t.itemDesc} placeholder={language === "FR" ? "Ex. canapé, boîtes…" : language === "VI" ? "VD: sofa, thùng đồ…" : "e.g. sofa, moving boxes…"}/></Field><Field label={t.boxes}><select aria-label={t.boxes} defaultValue="few"><option value="few">1–5</option><option value="some">6–10</option><option value="large">Large item</option></select></Field></>}
               {service === "shop" && <><Field label={t.store}><input aria-label={t.store} placeholder="Costco, Marché Fu Tai…"/></Field><Field label={t.list} full><textarea aria-label={t.list} placeholder={language === "FR" ? "Ajoutez des articles, quantités ou préférences…" : language === "VI" ? "Ghi mặt hàng, số lượng hoặc yêu cầu…" : "Add items, quantities, or preferences…"}/></Field></>}
               <Field label={t.notes} full><textarea aria-label={t.notes} placeholder={t.notesHint}/></Field>
             </div>
             <div className="panel-actions"><span/><button className="button-primary" onClick={() => setStep(2)}>{t.next}<ArrowRight size={15}/></button></div>
           </> : <>
-            <div className="guarantee-title"><ShieldCheck size={17}/>{t.guarantee}</div>
-            <div className="guarantee-options">
-              <label className={`guarantee-card${guarantee === "hold" ? " selected" : ""}`}><input type="radio" name="guarantee" value="hold" checked={guarantee === "hold"} disabled={service === "shop"} onChange={() => setGuarantee("hold")}/><span><strong>{language === "FR" ? "Autorisation de carte" : language === "VI" ? "Giữ thẻ tín dụng / ghi nợ" : t.cardHold}</strong><span>{t.localHold}. {t.holdDesc} {t.noShow}</span></span></label>
-              <label className={`guarantee-card${guarantee === "interac" ? " selected" : ""}`}><input type="radio" name="guarantee" value="interac" checked={guarantee === "interac"} onChange={() => setGuarantee("interac")} disabled={!interacEligible}/><span><strong>{t.interac}</strong><span>{t.interacDesc}</span>{!interacEligible && <span className="option-hint">{t.interacUnavailable}</span>}</span></label>
-            </div>
-            <div className="form-divider"/>
-            <div className="fare-adjustments">
-              <div className="tip-control"><span className="tip-control-label">{t.tip}</span><div className="tip-presets" role="group" aria-label={t.tip}>{[0, 5, 10, 15].map(rate => <button type="button" key={rate} className={tipRate === rate ? "active" : ""} aria-pressed={tipRate === rate} onClick={() => setTipRate(rate)}>{rate}%</button>)}</div><label className="fare-adjustment-field"><span>{t.customPercent}</span><span className="percent-input"><input aria-label={`${t.tip} ${t.customPercent}`} type="number" min="0" max="100" step="0.01" value={tipRate} onChange={event => setTipRate(Math.min(100, Math.max(0, Number(event.target.value) || 0)))}/><span>%</span></span></label><small className="tip-cash-note">{t.tipCashNote}</small></div>
-            </div>
-            <div className="summary-line"><span>{t.subtotal}</span><strong>${subtotal.toFixed(2)} CAD</strong></div>
-            <div className="summary-line"><span>{t.tip} · {tipRate}%</span><strong>${tipAmount.toFixed(2)} CAD</strong></div>
-            <div className="summary-line fare-grand-total"><span>{t.estimatedTotal}</span><strong>${estimatedTotal.toFixed(2)} CAD</strong></div>
-            {service === "shop" && <div className="summary-line"><span>{language === "FR" ? "Budget articles (estimé)" : language === "VI" ? "Ngân sách hàng hóa" : "Item budget (estimated)"}</span><strong>${budget.toFixed(2)} CAD</strong></div>}{guarantee === "interac" && interacDeposit > 0 && <div className="summary-line"><span>{t.depositDue}</span><strong>${interacDeposit.toFixed(2)} CAD</strong></div>}
-            <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? t.holdDesc : t.interacDesc}</span></div>
-            <div className="panel-actions"><button className="button-secondary" onClick={() => setStep(1)}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" onClick={() => { setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
-            <div className="bottom-note">{t.paymentNote}</div>
+            {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
+            {guarantee === "hold" && holdDetails && <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>${(holdDetails.amount / 100).toFixed(2)} CAD · {extra.cardHoldPolicy}</small></span></div>}
+            {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
+            <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</span></div>
+            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails} onClick={() => { setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
+            <div className="bottom-note">{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</div>
           </>}
         </section>
-        <aside className="summary-panel"><div className="summary-top"><h3>{t.estimate}</h3><span className="live-badge"><span className="live-dot"/>{t.local}</span></div><div className="summary-service"><span className="summary-service-icon">{service === "ride" ? <CarFront size={18}/> : service === "cargo" ? <BriefcaseBusiness size={17}/> : <ShoppingBasket size={18}/>}</span><span><strong>{t[service]}</strong><span>{t.vehicle}</span></span></div><div className="summary-line"><span>{t.pickup}</span><strong>{pickup || "—"}</strong></div><div className="summary-line"><span>{t.dropoff}</span><strong>{dropoff || "—"}</strong></div><div className="summary-line"><span>{t.date}</span><strong>{dateLabel} · {timeLabel}</strong></div><div className="price-total"><span>{t.total}</span><strong>${cashDue.toFixed(2)} <span className="cad">CAD</span></strong></div><div className="cash-note"><WalletCards size={15} style={{flex:"none"}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc}</span></div></aside>
+        <aside className="summary-panel"><div className="summary-top"><h3>{t.estimate}</h3><span className="live-badge"><span className="live-dot"/>{t.local}</span></div><div className="summary-service"><span className="summary-service-icon">{service === "cargo" ? <BriefcaseBusiness size={17}/> : <ShoppingBasket size={18}/>}</span><span><strong>{t[service]}</strong><span>{t.vehicle}</span></span></div><div className="summary-line"><span>{t.pickup}</span><strong>{pickup || "—"}</strong></div><div className="summary-line"><span>{t.dropoff}</span><strong>{dropoff || "—"}</strong></div><div className="summary-line"><span>{t.date}</span><strong>{dateLabel} · {timeLabel}</strong></div><div className="price-total"><span>{t.total}</span><strong>${cashDue.toFixed(2)} <span className="cad">CAD</span></strong></div><div className="cash-note"><WalletCards size={15} style={{flex:"none"}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc}</span></div></aside>
       </div> : <section className="confirmation-panel"><div className="confirmation-head"><div style={{display:"flex",alignItems:"center",gap:13}}><span className="confirmed-icon"><BadgeCheck size={24}/></span><div><h2>{t.successTitle}</h2><p>{t.successSub}</p></div></div><span className="booking-id">{t.booking} #MC-2026</span></div>
-        <div className="tracker">{[t.requested,t.confirmed,t.progress,guarantee === "hold" ? t.completed : t.interacCompleted].map((label,index) => <div key={label} className={`tracker-step${index <= status ? " done" : ""}`}><span className="tracker-dot">{index < status ? <Check size={13}/> : index + 1}</span>{label}</div>)}</div>
+        <div className="tracker">{[t.requested,t.confirmed,t.progress,guarantee === "hold" ? t.completed : guarantee === "interac" ? t.interacCompleted : extra.completedCash].map((label,index) => <div key={label} className={`tracker-step${index <= status ? " done" : ""}`}><span className="tracker-dot">{index < status ? <Check size={13}/> : index + 1}</span>{label}</div>)}</div>
         <div className="confirm-details"><div className="detail-box"><span>{t.service}</span><strong>{t[service]}</strong></div><div className="detail-box"><span>{t.route}</span><strong>{pickup} → {dropoff}</strong></div><div className="detail-box"><span>{t.eta}</span><strong>{dateLabel} · {timeLabel}</strong></div></div>
+        {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
         <div className="confirm-amount"><span>{t.due}<br/><small>{language === "FR" ? "À payer à la fin du service" : language === "VI" ? "Thanh toán sau khi hoàn tất" : "Payable at service completion"}</small></span><strong>${cashDue.toFixed(2)} CAD</strong></div>
-        <div className="summary-line"><span>{t.guaranteeStatus}</span><strong>{guarantee === "hold" ? t.holdPending : t.depositStatus} · {guarantee === "hold" ? `$${holdAmount} CAD` : "Interac"}</strong></div><div className={`status-note${cancelled ? " cancelled" : ""}`} role="status"><PackageCheck size={14}/>{cancelled ? t.cancelled : status >= 3 ? (guarantee === "hold" ? t.completed : t.interacCompleted) : (guarantee === "hold" ? t.release : t.interacRelease)}</div>
-        <div className="panel-actions"><button className="button-secondary" onClick={() => {setBooking(false);setStep(1);setStatus(0);setCancelled(false)}}>{t.reset}</button><button className="button-primary" onClick={() => { setStatus(Math.min(3,status+1)); if(status>=2)notify(guarantee === "hold" ? t.completedToast : t.interacCompletedToast) }}>{status < 3 ? t.confirmed : guarantee === "hold" ? t.completed : t.interacCompleted}<ArrowRight size={14}/></button></div>
+        <div className="summary-line"><span>{t.guaranteeStatus}</span><strong>{guarantee === "hold" ? holdDetails ? t.holdPending : t.cash : guarantee === "interac" ? t.depositStatus : extra.cashFirst}{guarantee === "hold" && holdDetails ? ` · $${(holdDetails.amount / 100).toFixed(2)} CAD` : guarantee === "interac" ? ` · ${interacDeposit.toFixed(2)} CAD` : ""}</strong></div><div className={`status-note${cancelled ? " cancelled" : ""}`} role="status"><PackageCheck size={14}/>{cancelled ? t.cancelled : status >= 3 ? (guarantee === "hold" ? holdReleased ? t.completed : t.release : guarantee === "interac" ? t.interacCompleted : extra.completedCash) : (guarantee === "hold" ? t.release : guarantee === "interac" ? t.interacRelease : extra.cashFirst)}</div>
+{cancelled && holdDetails && <div className="manual-capture-note"><p>{extra.manualCaptureNotice}</p><a href={holdDetails.dashboardUrl} target="_blank" rel="noopener noreferrer">Stripe Dashboard</a></div>}
+        <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setBooking(false); setStep(1); setStatus(0); setCancelled(false); setHoldDetails(null); setHoldReleased(false); setCustomRequestDraft(null) }}>{t.reset}</button><button className="button-primary" onClick={() => { if (status >= 2) { void markCashReceived(); return } setStatus(status + 1) }}>{status < 2 ? t.confirmed : status === 2 ? t.received : holdReleased ? t.completed : t.confirmed}<ArrowRight size={14}/></button></div>
       </section>}
 
-      {admin && <section className="admin-panel"><div className="admin-head"><h2>{t.adminTitle}</h2><span>{t.adminCount}</span></div><div className="admin-booking"><div><strong>{pickup} → {dropoff}</strong><p>{dateLabel} · {timeLabel} · {service === "ride" ? `${passengers} ${t.passenger.toLowerCase()} · ${luggage} ${t.luggage.toLowerCase()}` : t[service]} · #MC-2026</p><span className={`admin-status${cancelled ? " cancelled" : ""}`} role="status">{cancelled ? t.cancelled : [t.requested,t.confirmed,t.progress,guarantee === "hold" ? t.completed : t.interacCompleted][status]}</span></div><div className="admin-actions"><button onClick={() => {setCancelled(false);setStatus(Math.max(status,2));notify(t.startedToast)}}>{t.start}</button><button className="success-action" onClick={() => {setCancelled(false);setStatus(3);notify(guarantee === "hold" ? t.releasedToast : t.interacCompletedToast)}}>{guarantee === "hold" ? t.received : t.interacReceived}</button><button onClick={() => {setCancelled(true);notify(t.cancelToast)}}>{t.cancel}</button></div></div></section>}
+      {admin && <section className="admin-panel"><div className="admin-head"><h2>{t.adminTitle}</h2><span>{t.adminCount}</span></div><div className="admin-booking"><div><strong>{pickup} → {dropoff}</strong><p>{dateLabel} · {timeLabel} · {t[service]} · #MC-2026</p><span className={`admin-status${cancelled ? " cancelled" : ""}`} role="status">{cancelled ? t.cancelled : [t.requested,t.confirmed,t.progress,guarantee === "hold" ? holdReleased ? t.completed : t.holdPending : guarantee === "interac" ? t.interacCompleted : extra.completedCash][status]}</span></div><div className="admin-actions"><button onClick={() => {setCancelled(false);setStatus(Math.max(status,2));notify(t.startedToast)}}>{t.start}</button><button className="success-action" onClick={() => void markCashReceived()}>{guarantee === "hold" ? t.received : guarantee === "interac" ? t.interacReceived : extra.completedCash}</button><button onClick={() => {setCancelled(true);notify(t.cancelToast)}}>{t.cancel}</button></div></div>{cancelled && holdDetails && <div className="manual-capture-note"><p>{extra.manualCaptureNotice}</p><a href={holdDetails.dashboardUrl} target="_blank" rel="noopener noreferrer">Stripe Dashboard</a></div>}</section>}
       <div className="bottom-note">{t.footer} · {t.vehicle}</div>
     </main>
-    <CustomRequestModal open={customRequestOpen} language={language} initialPickup={pickup} initialDropoff={dropoff} initialDate={bookingDate} initialTime={timeSlot} labels={t} onClose={closeCustomRequest} />
+    <CustomRequestModal open={customRequestOpen} language={language} initialPickup={pickup} initialDropoff={dropoff} initialDate={bookingDate} initialTime={timeSlot} labels={{ ...t, ...extra }} onClose={closeCustomRequest} onSubmit={submitCustomRequest} />
     {toast && <div className="toast" role="status">{toast}</div>}
   </div>
 }

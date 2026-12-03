@@ -52,13 +52,18 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .me-location-button small { color: #77858a; font-size: 9px; }
 .me-location-button > svg { color: #4285f4; margin-left: 5px; }
 .me-button-dot { width: 12px; height: 12px; flex: none; border-radius: 50%; background: #4285f4; box-shadow: 0 0 0 4px #4285f426; }
-.map-canvas .route-line { fill: none; stroke: #00a88f; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: route-draw 1.4s ease-out both; filter: drop-shadow(0 2px 2px #172b3420); }
+.map-canvas .route-line { fill: none; stroke: #1877f2; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: route-draw 1.4s ease-out both; filter: drop-shadow(0 2px 2px #172b3420); }
 @keyframes route-draw { from { stroke-dasharray: 800; stroke-dashoffset: 800; } to { stroke-dasharray: 800; stroke-dashoffset: 0; } }
 .map-detail { transform-origin: center; transition: transform .24s ease; }
 .map-label rect { fill: #ffffff; stroke: #77858a; stroke-width: .7; }
 .map-label text { fill: #172b34; font-size: 10px; font-weight: 750; text-anchor: middle; letter-spacing: .4px; }
 .map-pin { transition: transform .25s ease; }
 .map-city-tag { position: absolute; left: 24px; bottom: 25px; display: flex; align-items: center; gap: 8px; color: #172b34; background: #ffffff; border-radius: 8px; padding: 8px 11px; font-size: 9px; font-weight: 800; letter-spacing: .1em; box-shadow: 0 4px 16px #172b3420; }
+.map-route-summary { position: absolute; z-index: 4; top: 72px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 160px); padding: 10px 14px; color: #172b34; background: #ffffff; border: 1px solid #77858a; border-radius: 999px; box-shadow: 0 4px 16px #172b3420; white-space: nowrap; font-size: 11px; }
+.map-route-summary strong { font-size: 12px; }
+.map-route-summary i { color: #77858a; font-style: normal; }
+.route-summary-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #1877f2; }
+@media (max-width: 680px) { .map-route-summary { top: 74px; gap: 6px; max-width: calc(100% - 142px); padding: 8px 10px; font-size: 9px; }.map-route-summary strong { font-size: 10px; } }
 .map-live-dot { width: 7px; height: 7px; background: #00a88f; border-radius: 50%; display: inline-block; box-shadow: 0 0 0 3px #00a88f25; }
 .map-city-divider { color: #77858a; }
 .map-controls { position: absolute; z-index: 3; top: 72px; right: 22px; display: grid; gap: 5px; padding: 5px; background: #ffffff; border: 1px solid #77858a; border-radius: 11px; box-shadow: 0 4px 16px #172b3420; }
@@ -67,7 +72,7 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .map-legend { position: absolute; right: 79px; bottom: 26px; display: flex; align-items: center; gap: 7px; background: #ffffff; border-radius: 8px; padding: 8px 10px; font-size: 9px; font-weight: 650; }
 .legend-pin { width: 10px; height: 10px; display: inline-block; border: 2px solid #ffffff; box-shadow: 0 0 0 1px #172b34; border-radius: 50%; margin-left: 5px; }
 .pickup-legend { background: #00a88f; }
-.dropoff-legend { background: #172b34; border-radius: 2px; transform: rotate(45deg); }
+.dropoff-legend { background: #dc3545; border-radius: 2px; transform: rotate(45deg); }
 .booking-sheet { position: relative; z-index: 5; width: min(680px, 100%); max-height: 75vh; overflow-y: auto; margin: -128px 0 30px 3%; background: #ffffff; border: 1px solid #77858a; border-radius: 20px; box-shadow: 0 12px 36px #172b3420; transition: max-height .2s ease; }
 .booking-sheet.collapsed { max-height: 92px; overflow: hidden; }
 .sheet-handle { display: grid; place-items: center; width: 100%; height: 20px; padding: 5px; border: 0; background: transparent; }
@@ -83,7 +88,7 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .map-field { position: relative; display: grid; grid-template-columns: 11px 92px 1fr; align-items: center; gap: 9px; min-height: 44px; padding: 0 12px; background: #f2f5f3; border: 1px solid #77858a; border-radius: 9px; }
 .field-marker { width: 9px; height: 9px; border: 2px solid #ffffff; box-shadow: 0 0 0 1px #172b34; border-radius: 50%; }
 .pickup-marker { background: #00a88f; }
-.dropoff-marker { background: #172b34; border-radius: 2px; transform: rotate(45deg); }
+.dropoff-marker { background: #dc3545; border-radius: 2px; transform: rotate(45deg); }
 .map-field-label { color: #77858a; font-size: 10px; }
 .map-field input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #172b34; font-size: 12px; font-weight: 650; }
 .map-field input:focus { outline: 0; }

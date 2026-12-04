@@ -10,7 +10,7 @@ type Language = "EN" | "FR" | "VI"
 type Service = "cargo" | "shop"
 type T = { [key: string]: string }
 
-const ENABLE_COMMERCIAL_TAX = false
+const ENABLE_COMMERCIAL_TAX = true
 
 const copy: Record<Language, T> = {
   EN: {

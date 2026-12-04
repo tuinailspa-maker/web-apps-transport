@@ -504,6 +504,26 @@ main { max-width: none; margin: 0; padding: 0; }
   .settlement-warning { margin: 0; color: #a52f36; font-size: 11px; line-height: 1.5; }
   .customer-settlement { margin-top: 14px; padding: 15px; background: #f2f5f3; border-radius: 9px; }
   .customer-settlement h3 { margin: 0 0 10px; font-size: 13px; }
+.item-receipt { display: grid; gap: 12px; margin-top: 14px; padding: 15px; color: #172b34; background: #ffffff; border: 1px solid #dce4e3; border-radius: 10px; }
+.item-receipt-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.item-receipt-heading > div { display: grid; gap: 4px; }
+.item-receipt-heading strong { font-size: 14px; }
+.item-receipt-status { padding: 5px 9px; color: #52666b; background: #f2f5f3; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.item-receipt-status.received { color: #006b5c; background: #e4f3ef; }
+.item-receipt-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.item-receipt-details > div { display: grid; gap: 4px; min-width: 0; }
+.item-receipt-details span { color: #52666b; font-size: 11px; }
+.item-receipt-details strong { overflow-wrap: anywhere; font-size: 12px; }
+.item-receipt-details .item-receipt-final { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid #dce4e3; font-size: 14px; }
+.item-receipt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.item-receipt-actions a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; }
+@media print {
+  body * { visibility: hidden !important; }
+  .item-receipt, .item-receipt * { visibility: visible !important; }
+  .item-receipt { position: absolute; inset: 0 auto auto 0; display: block; width: 100%; margin: 0; padding: 24px; color: #172b34 !important; background: #ffffff !important; border: 0; border-radius: 0; }
+  .item-receipt-heading, .item-receipt-details { margin-bottom: 18px; }
+  .item-receipt-actions { display: none !important; }
+}
   .dispatch-release-note { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; padding: 12px; color: #172b34; background: #f2f5f3; border: 1px solid #77858a; border-radius: 9px; font-size: 11px; line-height: 1.5; }
 .dispatch-release-note.pending { border-color: #00a88f; }
 .dispatch-release-note svg { flex: none; margin-top: 1px; }

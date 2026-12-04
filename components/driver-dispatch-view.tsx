@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { ArrowLeft, CarFront, Check, Clock3, CreditCard, LockKeyhole, LockKeyholeOpen, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, WalletCards } from "lucide-react"
 import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney, settlementLabels } from "@/lib/personal-shopper-settlement"
+import { ItemAdvanceReceipt } from "@/components/item-advance-receipt"
 
 type Language = "EN" | "FR" | "VI"
 type Props = { language: Language; onLanguageChange: (language: Language) => void; onBack: () => void }
@@ -182,6 +183,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
               <div className="settlement-final"><span>{settlement.finalBill}</span><strong>{formatSettlementMoney(finalDeliveryBill, language)}</strong></div>
             </div>
             {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}
+            <ItemAdvanceReceipt booking={booking} language={language} actualItemTotal={hasActualItemTotal ? actualItemTotal : undefined} serviceTotal={serviceTotal} itemVariance={itemVariance} finalDeliveryBill={finalDeliveryBill} />
           </section> : <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div><div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>}
           {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
           {booking.status === "in_progress" && booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="status">{settlement.actualRequired}</p>}

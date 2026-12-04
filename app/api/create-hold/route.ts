@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import Stripe from "stripe"
+import { calculateBookingTotals } from "@/lib/booking-pricing"
 
 export const runtime = "nodejs"
 
@@ -46,18 +47,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
   }
 
-  const { bookingId, service, pickup, dropoff } = body as Record<string, unknown>
+  const { bookingId, service, pickup, dropoff, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate } = body as Record<string, unknown>
   if (
     typeof bookingId !== "string" || !bookingIdPattern.test(bookingId) ||
     (service !== "cargo" && service !== "shop") ||
     typeof pickup !== "string" || pickup.trim().length < 2 || pickup.length > 180 ||
-    typeof dropoff !== "string" || dropoff.trim().length < 2 || dropoff.length > 180
+    typeof dropoff !== "string" || dropoff.trim().length < 2 || dropoff.length > 180 ||
+    typeof distanceKm !== "number" || !Number.isFinite(distanceKm) || distanceKm < 0 || distanceKm > 10000 ||
+    typeof durationMinutes !== "number" || !Number.isFinite(durationMinutes) || durationMinutes < 0 || durationMinutes > 1440 ||
+    typeof fuelPrice !== "number" || !Number.isFinite(fuelPrice) || fuelPrice < 0 || fuelPrice > 5 ||
+    typeof helpLoading !== "boolean" ||
+    typeof budget !== "number" || !Number.isFinite(budget) || budget < 0 || budget > 100000 ||
+    typeof tipRate !== "number" || !Number.isFinite(tipRate) || tipRate < 0 || tipRate > 100
   ) {
     return NextResponse.json({ error: "Booking details are incomplete or invalid." }, { status: 400 })
   }
 
   const isToronto = `${pickup} ${dropoff}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("toronto")
-  const amount = isToronto ? 7500 : 2500
+  const { holdAmountCents: amount, orderTotal } = calculateBookingTotals({
+    service,
+    distanceKm,
+    durationMinutes,
+    fuelPrice,
+    helpLoading,
+    budget,
+    tipRate,
+    isToronto,
+  })
 
   try {
     const intent = await stripe.paymentIntents.create({
@@ -70,6 +86,7 @@ export async function POST(request: Request) {
         booking_id: bookingId,
         service,
         route_type: isToronto ? "montreal_toronto" : "local",
+        estimated_order_total_cad: orderTotal.toFixed(2),
         capture_policy: "late_cancellation_or_no_show_only",
       },
     }, { idempotencyKey: `youber-hold-${bookingId}` })

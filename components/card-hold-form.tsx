@@ -3,6 +3,7 @@
 import { useRef, useState } from "react"
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js"
 import { loadStripe } from "@stripe/stripe-js"
+import { formatHoldCurrency } from "@/lib/booking-pricing"
 
 type Service = "cargo" | "shop"
 type HoldDetails = {
@@ -26,7 +27,15 @@ type CardHoldFormProps = {
   service: Service
   pickup: string
   dropoff: string
+  language: "EN" | "FR" | "VI"
+  distanceKm: number
+  durationMinutes: number
+  fuelPrice: number
+  helpLoading: boolean
+  budget: number
+  tipRate: number
   labels: Labels
+  onPrepared: () => void
   onAuthorized: (details: HoldDetails) => void
 }
 
@@ -34,7 +43,7 @@ const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
   : null
 
-export function CardHoldForm({ service, pickup, dropoff, labels, onAuthorized }: CardHoldFormProps) {
+export function CardHoldForm({ service, pickup, dropoff, language, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate, labels, onPrepared, onAuthorized }: CardHoldFormProps) {
   const bookingIdRef = useRef<string | null>(null)
   const [hold, setHold] = useState<HoldDetails | null>(null)
   const [busy, setBusy] = useState(false)
@@ -52,10 +61,11 @@ export function CardHoldForm({ service, pickup, dropoff, labels, onAuthorized }:
       const response = await fetch("/api/create-hold", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: bookingIdRef.current, service, pickup, dropoff }),
+        body: JSON.stringify({ bookingId: bookingIdRef.current, service, pickup, dropoff, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || labels.holdError)
+      onPrepared()
       setHold({
         paymentIntentId: result.paymentIntentId,
         clientSecret: result.clientSecret,
@@ -84,7 +94,7 @@ export function CardHoldForm({ service, pickup, dropoff, labels, onAuthorized }:
     <button className="button-secondary" type="button" disabled>
       {labels.holdReady}
     </button>
-    <div className="card-hold-amount"><span>{labels.holdAmount}</span><strong>${(hold.amount / 100).toFixed(2)} CAD</strong></div>
+    <div className="card-hold-amount"><span>{labels.holdAmount}</span><strong>{formatHoldCurrency(hold.amount / 100, language)}</strong></div>
     <p>{labels.cardSecurityNote}</p>
     <Elements stripe={stripePromise} options={{ clientSecret: hold.clientSecret, appearance: { theme: "stripe" } }}>
       <AuthorizeCardHold hold={hold} labels={labels} busy={busy} setBusy={setBusy} setError={setError} onAuthorized={onAuthorized} />

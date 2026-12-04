@@ -23,6 +23,11 @@ export type StoredBooking = {
   tipRate: number
   tipAmount: number
   cashDue: number
+  actualItemTotal?: number
+  upfrontItemBudgetReceived?: number
+  upfrontItemBudgetConfirmed?: boolean
+  receiptNote?: string
+  finalDeliveryBill?: number
   guarantee: GuaranteeType
   holdStatus: HoldStatus
   holdAmount: number

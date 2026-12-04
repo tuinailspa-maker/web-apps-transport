@@ -27,11 +27,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
   }
 
-  const { paymentIntentId, bookingId, action } = body as Record<string, unknown>
+  const { paymentIntentId, bookingId, action, amountToCapture } = body as Record<string, unknown>
   if (
     typeof paymentIntentId !== "string" || !paymentIntentPattern.test(paymentIntentId) ||
     typeof bookingId !== "string" || !bookingIdPattern.test(bookingId) ||
-    (action !== "release" && action !== "capture")
+    (action !== "release" && action !== "capture") ||
+    (amountToCapture !== undefined && (action !== "capture" || !Number.isSafeInteger(amountToCapture) || (amountToCapture as number) < 50))
   ) {
     return NextResponse.json({ error: "The card authorization could not be verified." }, { status: 400 })
   }
@@ -60,7 +61,14 @@ export async function POST(request: Request) {
     if (intent.status !== "requires_capture") {
       return NextResponse.json({ error: "Only an authorized card hold can be captured." }, { status: 409 })
     }
-    await stripe.paymentIntents.capture(paymentIntentId, {}, { idempotencyKey: `youber-driver-capture-${bookingId}` })
+    if (typeof amountToCapture === "number" && amountToCapture > intent.amount_capturable) {
+      return NextResponse.json({ error: "The final bill exceeds the authorized card hold." }, { status: 409 })
+    }
+    await stripe.paymentIntents.capture(
+      paymentIntentId,
+      typeof amountToCapture === "number" ? { amount_to_capture: amountToCapture } : {},
+      { idempotencyKey: `youber-driver-capture-${bookingId}` },
+    )
     return NextResponse.json({ status: "captured" })
   } catch {
     return NextResponse.json({ error: `The card hold could not be ${action === "release" ? "released" : "captured"} right now.` }, { status: 502 })

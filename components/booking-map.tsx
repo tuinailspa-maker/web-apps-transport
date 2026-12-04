@@ -231,7 +231,7 @@ export function BookingMap({ pickup, dropoff, labels, pickupInputRef, dropoffInp
           destination: dropoff,
           travelMode: google.maps.TravelMode.DRIVING,
           routingPreference: "TRAFFIC_AWARE",
-          departureTime: new Date(),
+          departureTime: new Date(Date.now() + 60_000),
           fields: ["path", "distanceMeters", "durationMillis", "viewport"],
         })
         if (requestId !== routeRequestId.current) return

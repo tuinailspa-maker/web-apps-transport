@@ -1,8 +1,9 @@
 "use client"
 
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { ArrowLeft, CarFront, Check, Clock3, LockKeyhole, LockKeyholeOpen, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, WalletCards } from "lucide-react"
+import { ArrowLeft, CarFront, Check, Clock3, CreditCard, LockKeyhole, LockKeyholeOpen, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, WalletCards } from "lucide-react"
 import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type StoredBooking } from "@/lib/booking-store"
+import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney, settlementLabels } from "@/lib/personal-shopper-settlement"
 
 type Language = "EN" | "FR" | "VI"
 type Props = { language: Language; onLanguageChange: (language: Language) => void; onBack: () => void }
@@ -24,6 +25,7 @@ const dispatchPinStorageKey = "youber-dispatch-unlocked"
 
 export function DriverDispatchView({ language, onLanguageChange, onBack }: Props) {
   const t = labels[language]
+  const settlement = settlementLabels[language]
   const [bookings, setBookings] = useState<StoredBooking[]>([])
   const [activeStatus, setActiveStatus] = useState<BookingStatus>("pending")
   const [routeFilter, setRouteFilter] = useState<"all" | "local" | "intercity">("all")
@@ -80,7 +82,23 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
     setBookings(updateBooking(booking.id, { status }))
   }
 
-  const handleHoldAction = async (booking: StoredBooking, action: "release" | "capture", finalStatus: "completed" | "cancelled") => {
+  const updateShopperSettlement = (booking: StoredBooking, updates: Partial<StoredBooking>) => {
+    const confirmed = updates.upfrontItemBudgetConfirmed ?? booking.upfrontItemBudgetConfirmed ?? booking.guarantee === "interac"
+    const upfrontAmount = confirmed ? updates.upfrontItemBudgetReceived ?? booking.upfrontItemBudgetReceived ?? booking.budget : 0
+    const actual = updates.actualItemTotal ?? booking.actualItemTotal ?? booking.budget
+    const variance = calculateItemVariance(actual, upfrontAmount)
+    const serviceTotal = booking.subtotal + booking.gst + booking.qst + booking.tipAmount
+    const finalDeliveryBill = calculateFinalDeliveryBill(serviceTotal, variance)
+    setBookings(updateBooking(booking.id, {
+      ...updates,
+      upfrontItemBudgetConfirmed: confirmed,
+      upfrontItemBudgetReceived: upfrontAmount,
+      finalDeliveryBill,
+      cashDue: finalDeliveryBill,
+    }))
+  }
+
+  const handleHoldAction = async (booking: StoredBooking, action: "release" | "capture", finalStatus: "completed" | "cancelled", amountToCapture?: number) => {
     setBusyBookingId(booking.id)
     setActionError(null)
     setActionErrorBookingId(null)
@@ -94,7 +112,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
         const response = await fetch("/api/manage-hold", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ paymentIntentId: booking.paymentIntentId, bookingId: booking.id, action }),
+          body: JSON.stringify({ paymentIntentId: booking.paymentIntentId, bookingId: booking.id, action, ...(amountToCapture === undefined ? {} : { amountToCapture }) }),
         })
         const result = await response.json()
         if (!response.ok) throw new Error(result.error || t.actionFailed)
@@ -112,9 +130,6 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
 
       setBookings(updateBooking(booking.id, { status: finalStatus, holdStatus, driverNote }))
     } catch {
-      if (finalStatus === "completed") {
-        setBookings(updateBooking(booking.id, { status: "completed", holdStatus: held ? "release_pending" : booking.holdStatus, driverNote: t.actionFailed }))
-      }
       setActionError(t.actionFailed)
       setActionErrorBookingId(booking.id)
     } finally {
@@ -136,13 +151,40 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
       <div className="dispatch-status-tabs" role="tablist" aria-label={t.today}>{statusOrder.map(status => <button key={status} role="tab" aria-selected={activeStatus === status} className={activeStatus === status ? "active" : ""} onClick={() => setActiveStatus(status)}><span>{statusLabel(status)}</span><strong>{counts[status]}</strong></button>)}</div>
       <div className="dispatch-filters" role="group" aria-label={t.route}>{(["all", "local", "intercity"] as const).map(route => <button key={route} className={routeFilter === route ? "active" : ""} aria-pressed={routeFilter === route} onClick={() => setRouteFilter(route)}><Route size={14}/>{route === "all" ? t.all : route === "local" ? t.local : t.intercity}</button>)}</div>
       <div className="dispatch-list" aria-live="polite">
-        {visibleBookings.length === 0 ? <div className="dispatch-empty"><span className="dispatch-empty-icon"><Clock3/></span><h2>{t.empty}</h2><p>{t.emptyHint}</p></div> : visibleBookings.map(booking => <article className="dispatch-card" key={booking.id}>
+        {visibleBookings.length === 0 ? <div className="dispatch-empty"><span className="dispatch-empty-icon"><Clock3/></span><h2>{t.empty}</h2><p>{t.emptyHint}</p></div> : visibleBookings.map(booking => {
+          const upfrontConfirmed = booking.upfrontItemBudgetConfirmed ?? booking.guarantee === "interac"
+          const upfrontReceived = upfrontConfirmed ? booking.upfrontItemBudgetReceived ?? booking.budget : 0
+          const actualItemTotal = booking.actualItemTotal ?? booking.budget
+          const itemVariance = calculateItemVariance(actualItemTotal, upfrontReceived)
+          const serviceTotal = booking.subtotal + booking.gst + booking.qst + booking.tipAmount
+          const finalDeliveryBill = calculateFinalDeliveryBill(serviceTotal, itemVariance)
+          const canCapture = Boolean(booking.paymentIntentId && booking.holdStatus === "authorized")
+          const captureExceedsHold = finalDeliveryBill > booking.holdAmount
+          const hasActualItemTotal = booking.actualItemTotal !== undefined && Number.isFinite(booking.actualItemTotal) && booking.actualItemTotal >= 0
+          return <article className="dispatch-card" key={booking.id}>
           <div className="dispatch-card-head"><div><span className={`dispatch-status dispatch-status-${booking.status}`}>{statusLabel(booking.status)}</span><span className="dispatch-id">{booking.id.slice(0, 8).toUpperCase()}</span></div><strong>{booking.routeType === "intercity" ? t.routeIntercity : t.routeLocal}</strong></div>
           <div className="dispatch-route"><div className="dispatch-route-line"><span/><i/><span/></div><div><div><small>{t.pickup}</small><strong>{booking.pickup}</strong></div><div><small>{t.dropoff}</small><strong>{booking.dropoff}</strong></div></div></div>
           <div className="dispatch-info-grid"><div><span>{t.customerLabel}</span><strong>{booking.customerName || "—"}</strong><a href={`tel:${booking.customerPhone}`}><Phone size={13}/>{booking.customerPhone || "—"}</a></div><div><span>{t.date}</span><strong>{booking.date} · {booking.time}</strong><small><MapPin size={13}/>{booking.routeType === "intercity" ? t.intercity : t.local}</small></div><div><span>{t.service}</span><strong>{booking.requestType || (booking.service === "shop" ? "Personal shopper" : "Cargo")}</strong><small><CarFront size={13}/>{t.vehicleModel}</small></div><div><span>{t.guarantee}</span><strong className="dispatch-payment"><ShieldCheck size={14}/>{booking.holdStatus === "authorized" ? t.hold : booking.holdStatus === "deposit_selected" ? t.deposit : booking.holdStatus === "release_pending" ? t.releasePending : booking.holdStatus === "released" ? t.holdReleased : booking.holdStatus === "captured" ? t.holdCaptured : booking.holdStatus === "test_skipped" ? t.holdUnconfigured : t.cash}</strong>{booking.holdAmount > 0 && <small>{money(booking.holdAmount)} · {booking.paymentIntentId ? "Stripe" : "Interac"}</small>}</div></div>
           {(booking.shoppingList || booking.budget > 0) && <div className="dispatch-shopping"><div><ShoppingBasket size={15}/><strong>{t.shopping}</strong></div><p>{booking.shoppingList || t.noShoppingList}</p>{booking.budget > 0 && <small>{t.budget}: {money(booking.budget)}</small>}</div>}
-          <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div><div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>
+          {booking.service === "shop" ? <section className="dispatch-settlement" aria-labelledby={`settlement-${booking.id}`}>
+            <h3 id={`settlement-${booking.id}`}>{settlement.title}</h3>
+            <div className="settlement-fields">
+              <label>{settlement.actualItemTotal}<input type="number" min="0" step="0.01" inputMode="decimal" value={booking.actualItemTotal ?? ""} onChange={event => updateShopperSettlement(booking, { actualItemTotal: Number(event.target.value) || 0 })}/></label>
+              <label className="settlement-checkbox"><input type="checkbox" checked={upfrontConfirmed} onChange={event => updateShopperSettlement(booking, { upfrontItemBudgetConfirmed: event.target.checked, ...(event.target.checked ? { upfrontItemBudgetReceived: booking.upfrontItemBudgetReceived || booking.budget } : {}) })}/>{settlement.upfrontBudgetConfirmed}</label>
+              <label>{settlement.upfrontBudgetReceived}<input type="number" min="0" step="0.01" inputMode="decimal" disabled={!upfrontConfirmed} value={upfrontConfirmed ? booking.upfrontItemBudgetReceived ?? booking.budget : 0} onChange={event => updateShopperSettlement(booking, { upfrontItemBudgetReceived: Number(event.target.value) || 0 })}/></label>
+              <label>{settlement.receiptNote}<textarea value={booking.receiptNote ?? ""} placeholder={settlement.receiptPlaceholder} onChange={event => updateShopperSettlement(booking, { receiptNote: event.target.value })}/></label>
+            </div>
+            <div className="settlement-summary">
+              <div><span>{settlement.serviceAfterTax}</span><strong>{formatSettlementMoney(serviceTotal, language)}</strong></div>
+              <div><span>{settlement.upfrontReceived}</span><strong>{formatSettlementMoney(upfrontReceived, language)}</strong></div>
+              <div><span>{settlement.actualInvoice}</span><strong>{formatSettlementMoney(actualItemTotal, language)}</strong></div>
+              <div className="settlement-variance"><span>{itemVariance > 0 ? settlement.shortfall : itemVariance < 0 ? settlement.surplus : settlement.matched}</span><strong className={itemVariance > 0 ? "settlement-positive" : itemVariance < 0 ? "settlement-negative" : ""}>{itemVariance > 0 ? "+" : itemVariance < 0 ? "−" : ""}{formatSettlementMoney(Math.abs(itemVariance), language)}</strong></div>
+              <div className="settlement-final"><span>{settlement.finalBill}</span><strong>{formatSettlementMoney(finalDeliveryBill, language)}</strong></div>
+            </div>
+            {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}
+          </section> : <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div><div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>}
           {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
+          {booking.status === "in_progress" && booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="status">{settlement.actualRequired}</p>}
           {actionError && actionErrorBookingId === booking.id && <p className="form-error" role="alert">{actionError}</p>}
           <div className="dispatch-actions">
             {booking.status === "pending" && <button className="button-primary" onClick={() => updateStatus(booking, "confirmed")}><Check size={15}/>{t.confirm}</button>}
@@ -151,10 +193,13 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
               <button className="button-secondary" disabled={busyBookingId === booking.id} onClick={() => void handleHoldAction(booking, "release", "cancelled")}>{t.cancelOnTime}</button>
               <button className="button-secondary" disabled={busyBookingId === booking.id} onClick={() => void handleHoldAction(booking, "capture", "cancelled")}>{busyBookingId === booking.id ? t.actionBusy : t.lateCancel}</button>
             </>}
-            {booking.status === "in_progress" && <button className="button-primary" disabled={busyBookingId === booking.id} onClick={() => void handleHoldAction(booking, "release", "completed")}><Check size={15}/>{busyBookingId === booking.id ? t.actionBusy : t.complete}</button>}
+            {booking.status === "in_progress" && booking.service === "shop" && canCapture ? <>
+              <button className="button-secondary" disabled={busyBookingId === booking.id || !hasActualItemTotal} onClick={() => void handleHoldAction(booking, "release", "completed")}><Check size={15}/>{busyBookingId === booking.id ? t.actionBusy : settlement.completeAndRelease}</button>
+              <button className="button-primary" disabled={busyBookingId === booking.id || !hasActualItemTotal || captureExceedsHold || finalDeliveryBill < 0.5} onClick={() => void handleHoldAction(booking, "capture", "completed", Math.round(finalDeliveryBill * 100))}><CreditCard size={15}/>{busyBookingId === booking.id ? t.actionBusy : settlement.completeAndCapture}</button>
+            </> : booking.status === "in_progress" && <button className="button-primary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal)} onClick={() => void handleHoldAction(booking, "release", "completed")}><Check size={15}/>{busyBookingId === booking.id ? t.actionBusy : t.complete}</button>}
             {booking.status === "completed" && <><span className="dispatch-completed"><Check size={15}/>{booking.holdStatus === "release_pending" ? t.releasePending : t.completed}</span>{booking.holdStatus === "release_pending" && <button className="button-secondary" disabled={busyBookingId === booking.id} onClick={() => void handleHoldAction(booking, "release", "completed")}>{t.releaseHold}</button>}</>}
           </div>
-        </article>)}
+        </article>})}
       </div>
       <p className="dispatch-footnote"><ShieldCheck size={14}/>{t.collectionNote}</p>
     </section> : <section className="dispatch-pin-screen">

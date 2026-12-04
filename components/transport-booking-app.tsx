@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { calculateBookingTotals, calculateServiceFare, formatHoldCurrency } from "@/lib/booking-pricing"
-import { saveBooking } from "@/lib/booking-store"
+import { BOOKINGS_UPDATED_EVENT, readBookings, saveBooking, type StoredBooking } from "@/lib/booking-store"
+import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney, settlementLabels } from "@/lib/personal-shopper-settlement"
 import { BookingMap } from "@/components/booking-map"
 import { CardHoldForm } from "@/components/card-hold-form"
 import { CustomRequestModal, type CustomRequestDraft } from "@/components/custom-request-modal"
@@ -127,6 +128,7 @@ export default function TransportBookingApp() {
   const [step, setStep] = useState(1)
   const [admin, setAdmin] = useState(false)
   const [booking, setBooking] = useState(false)
+  const [activeBooking, setActiveBooking] = useState<StoredBooking | null>(null)
   const [status, setStatus] = useState(0)
   const [guarantee, setGuarantee] = useState<"cash" | "hold" | "interac">("cash")
   const [holdDetails, setHoldDetails] = useState<{ paymentIntentId: string; clientSecret: string; bookingId: string; amount: number; dashboardUrl: string } | null>(null)
@@ -158,6 +160,21 @@ export default function TransportBookingApp() {
   const customRequestButtonRef = useRef<HTMLButtonElement>(null)
   const t = copy[language]
   const extra = extraCopy[language]
+  const settlement = settlementLabels[language]
+
+  useEffect(() => {
+    if (!booking || !activeBooking?.id) return
+    const refreshBooking = () => {
+      const updated = readBookings().find(item => item.id === activeBooking.id)
+      if (updated) setActiveBooking(updated)
+    }
+    window.addEventListener(BOOKINGS_UPDATED_EVENT, refreshBooking)
+    window.addEventListener("storage", refreshBooking)
+    return () => {
+      window.removeEventListener(BOOKINGS_UPDATED_EVENT, refreshBooking)
+      window.removeEventListener("storage", refreshBooking)
+    }
+  }, [booking, activeBooking?.id])
   const isToronto = dropoff.toLowerCase().includes("toronto") || pickup.toLowerCase().includes("toronto")
   const estimatedDistanceKm = isToronto ? 545 : pickup.toLowerCase().includes("yul") || dropoff.toLowerCase().includes("yul") ? 23 : pickup.toLowerCase().includes("costco") || dropoff.toLowerCase().includes("costco") ? 16 : 12
   const estimatedDurationMinutes = isToronto ? 330 : pickup.toLowerCase().includes("yul") || dropoff.toLowerCase().includes("yul") ? 35 : 28
@@ -175,6 +192,11 @@ export default function TransportBookingApp() {
   const gstLabel = t.gstEnabled
   const qstLabel = t.qstEnabled
   const cashDue = estimatedTotal - interacDeposit
+  const settlementActual = activeBooking?.actualItemTotal ?? activeBooking?.budget ?? budget
+  const settlementUpfront = activeBooking?.upfrontItemBudgetConfirmed ? activeBooking.upfrontItemBudgetReceived ?? activeBooking.budget : 0
+  const settlementVariance = calculateItemVariance(settlementActual, settlementUpfront)
+  const settlementServiceTotal = activeBooking ? activeBooking.subtotal + activeBooking.gst + activeBooking.qst + activeBooking.tipAmount : subtotal + gstAmount + qstAmount + tipAmount
+  const finalDeliveryBill = calculateFinalDeliveryBill(settlementServiceTotal, settlementVariance)
   const dateLabel = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${bookingDate}T00:00:00Z`))
   const timeLabel = language === "FR" ? ({ "08:00": "8 h", "10:30": "10 h 30", "13:00": "13 h", "16:00": "16 h" }[timeSlot] ?? timeSlot) : language === "VI" ? ({ "08:00": "08:00", "10:30": "10:30", "13:00": "13:00", "16:00": "16:00" }[timeSlot] ?? timeSlot) : ({ "08:00": "8:00 AM", "10:30": "10:30 AM", "13:00": "1:00 PM", "16:00": "4:00 PM" }[timeSlot] ?? timeSlot)
 
@@ -263,7 +285,7 @@ export default function TransportBookingApp() {
     const bookingId = crypto.randomUUID()
     const customType = customRequestDraft?.requestType
     const holdStatus = guarantee === "hold" && holdDetails ? "authorized" : guarantee === "interac" ? "deposit_selected" : "none"
-    saveBooking({
+    const savedBooking: StoredBooking = {
       id: bookingId,
       createdAt: new Date().toISOString(),
       status: "pending",
@@ -284,11 +306,17 @@ export default function TransportBookingApp() {
       tipRate,
       tipAmount,
       cashDue,
+      actualItemTotal: undefined,
+      upfrontItemBudgetReceived: service === "shop" && guarantee === "interac" ? budget : 0,
+      upfrontItemBudgetConfirmed: service === "shop" && guarantee === "interac",
       guarantee,
       holdStatus,
       holdAmount: holdDetails?.amount ? holdDetails.amount / 100 : guarantee === "interac" ? interacDeposit : 0,
       paymentIntentId: holdDetails?.paymentIntentId,
-    })
+    }
+    saveBooking(savedBooking)
+    setActiveBooking(savedBooking)
+    return savedBooking
   }
 
   return <div className="app-shell">
@@ -375,10 +403,11 @@ export default function TransportBookingApp() {
         <div className="tracker">{[t.requested,t.confirmed,t.progress,guarantee === "hold" ? t.completed : guarantee === "interac" ? t.interacCompleted : extra.completedCash].map((label,index) => <div key={label} className={`tracker-step${index <= status ? " done" : ""}`}><span className="tracker-dot">{index < status ? <Check size={13}/> : index + 1}</span>{label}</div>)}</div>
         <div className="confirm-details"><div className="detail-box"><span>{t.service}</span><strong>{t[service]}</strong></div><div className="detail-box"><span>{t.route}</span><strong>{pickup} → {dropoff}</strong></div><div className="detail-box"><span>{t.eta}</span><strong>{dateLabel} · {timeLabel}</strong></div></div>
         {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
-        <div className="confirm-amount"><span>{t.due}<br/><small>{language === "FR" ? "À payer à la fin du service" : language === "VI" ? "Thanh toán sau khi hoàn tất" : "Payable at service completion"}</small></span><strong>${cashDue.toFixed(2)} CAD</strong></div>
+        <div className="confirm-amount"><span>{t.due}<br/><small>{language === "FR" ? "À payer à la fin du service" : language === "VI" ? "Thanh toán sau khi hoàn tất" : "Payable at service completion"}</small></span><strong>{service === "shop" ? formatSettlementMoney(finalDeliveryBill, language) : `$${cashDue.toFixed(2)} CAD`}</strong></div>
+        {service === "shop" && <section className="customer-settlement" aria-live="polite"><h3>{settlement.title}</h3><div className="settlement-summary"><div><span>{settlement.serviceAfterTax}</span><strong>{formatSettlementMoney(settlementServiceTotal, language)}</strong></div><div><span>{settlement.upfrontReceived}</span><strong>{formatSettlementMoney(settlementUpfront, language)}</strong></div><div><span>{settlement.actualInvoice}</span><strong>{formatSettlementMoney(settlementActual, language)}</strong></div>{activeBooking?.receiptNote && <div><span>{settlement.receiptNote}</span><strong>{activeBooking.receiptNote}</strong></div>}<div className="settlement-variance"><span>{settlementVariance > 0 ? settlement.shortfall : settlementVariance < 0 ? settlement.surplus : settlement.matched}</span><strong className={settlementVariance > 0 ? "settlement-positive" : settlementVariance < 0 ? "settlement-negative" : ""}>{settlementVariance > 0 ? "+" : settlementVariance < 0 ? "−" : ""}{formatSettlementMoney(Math.abs(settlementVariance), language)}</strong></div><div className="settlement-final"><span>{settlement.finalBill}</span><strong>{formatSettlementMoney(finalDeliveryBill, language)}</strong></div></div></section>}
         <div className="summary-line"><span>{t.guaranteeStatus}</span><strong>{guarantee === "hold" ? holdDetails ? t.holdPending : t.cash : guarantee === "interac" ? t.depositStatus : extra.cashFirst}{guarantee === "hold" && holdDetails ? ` · $${(holdDetails.amount / 100).toFixed(2)} CAD` : guarantee === "interac" ? ` · ${interacDeposit.toFixed(2)} CAD` : ""}</strong></div><div className={`status-note${cancelled ? " cancelled" : ""}`} role="status"><PackageCheck size={14}/>{cancelled ? t.cancelled : status >= 3 ? (guarantee === "hold" ? holdReleased ? t.completed : t.release : guarantee === "interac" ? t.interacCompleted : extra.completedCash) : (guarantee === "hold" ? t.release : guarantee === "interac" ? t.interacRelease : extra.cashFirst)}</div>
 {cancelled && holdDetails && <div className="manual-capture-note"><p>{extra.manualCaptureNotice}</p><a href={holdDetails.dashboardUrl} target="_blank" rel="noopener noreferrer">Stripe Dashboard</a></div>}
-        <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setBooking(false); setStep(1); setStatus(0); setCancelled(false); setHoldDetails(null); setHoldReleased(false); setCustomRequestDraft(null) }}>{t.reset}</button><button className="button-primary" onClick={() => { if (status >= 2) { void markCashReceived(); return } setStatus(status + 1) }}>{status < 2 ? t.confirmed : status === 2 ? t.received : holdReleased ? t.completed : t.confirmed}<ArrowRight size={14}/></button></div>
+        <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setBooking(false); setActiveBooking(null); setStep(1); setStatus(0); setCancelled(false); setHoldDetails(null); setHoldReleased(false); setCustomRequestDraft(null) }}>{t.reset}</button><button className="button-primary" onClick={() => { if (status >= 2) { void markCashReceived(); return } setStatus(status + 1) }}>{status < 2 ? t.confirmed : status === 2 ? t.received : holdReleased ? t.completed : t.confirmed}<ArrowRight size={14}/></button></div>
       </section>}
 
       <div className="bottom-note" hidden={admin}>{t.footer} · {t.vehicle}</div>

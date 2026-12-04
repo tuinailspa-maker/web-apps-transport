@@ -4,7 +4,6 @@ import { calculateBookingTotals } from "@/lib/booking-pricing"
 
 export const runtime = "nodejs"
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 const bookingIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const trustedProductionHost = "tri-web-apps-transport.vercel.app"
 
@@ -75,7 +74,13 @@ export async function POST(request: Request) {
     isToronto,
   })
 
+  const secretKey = process.env.STRIPE_SECRET_KEY
+  if (!secretKey) {
+    return NextResponse.json({ error: "Stripe is not configured yet. Choose cash or set up the Stripe integration to authorize a card." }, { status: 503 })
+  }
+
   try {
+    const stripe = new Stripe(secretKey)
     const intent = await stripe.paymentIntents.create({
       amount,
       currency: "cad",

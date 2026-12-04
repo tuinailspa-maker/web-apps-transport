@@ -433,7 +433,7 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-heading h1 { margin: 4px 0 0; font-size: clamp(27px, 4vw, 36px); line-height: 1.15; letter-spacing: -1px; }
 .dispatch-heading p { margin: 7px 0 0; color: #77858a; font-size: 13px; }
 .dispatch-vehicle { display: flex; align-items: center; gap: 9px; padding: 11px 14px; color: #172b34; background: #ffffff; border: 1px solid #77858a; border-radius: 10px; font-size: 12px; font-weight: 700; }
-.dispatch-status-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 17px; }
+.dispatch-status-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 17px; }
 .dispatch-status-tabs button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 54px; padding: 10px 13px; color: #77858a; background: #ffffff; border: 1px solid #77858a; border-radius: 10px; text-align: left; font-size: 12px; font-weight: 650; }
 .dispatch-status-tabs button strong { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; color: #172b34; background: #f2f5f3; border-radius: 7px; font-size: 12px; }
 .dispatch-status-tabs button.active { color: #172b34; border-color: #00a88f; box-shadow: inset 0 -2px #00a88f; }

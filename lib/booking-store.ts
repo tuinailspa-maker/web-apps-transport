@@ -1,6 +1,6 @@
-export type BookingStatus = "pending" | "confirmed" | "in_progress" | "completed"
+export type BookingStatus = "pending" | "confirmed" | "in_progress" | "completed" | "cancelled"
 export type GuaranteeType = "cash" | "hold" | "interac"
-export type HoldStatus = "none" | "authorized" | "deposit_selected" | "release_pending"
+export type HoldStatus = "none" | "authorized" | "deposit_selected" | "release_pending" | "released" | "captured" | "test_skipped"
 
 export type StoredBooking = {
   id: string
@@ -42,7 +42,7 @@ export function readBookings(): StoredBooking[] {
     return parsed.filter((booking): booking is StoredBooking => Boolean(
       booking && typeof booking === "object" &&
       typeof booking.id === "string" &&
-      ["pending", "confirmed", "in_progress", "completed"].includes(booking.status),
+      ["pending", "confirmed", "in_progress", "completed", "cancelled"].includes(booking.status),
     ))
   } catch {
     return []

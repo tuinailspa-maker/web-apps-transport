@@ -44,7 +44,7 @@ export function calculateBookingTotals(input: BookingPricingInput) {
   const tipAmount = roundCurrency(subtotal * input.tipRate / 100)
   const serviceTotal = subtotal + gstAmount + qstAmount + tipAmount
   const orderTotal = serviceTotal + (input.service === "shop" ? input.budget : 0)
-  const estimatedTotal = orderTotal
+  const estimatedTotal = serviceTotal
   const holdAmountCents = Math.max(2500, Math.round((orderTotal + Number.EPSILON) * 20))
 
   return {

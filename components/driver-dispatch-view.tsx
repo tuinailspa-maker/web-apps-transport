@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { ArrowLeft, CarFront, Check, Clock3, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, WalletCards } from "lucide-react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { ArrowLeft, CarFront, Check, Clock3, LockKeyhole, LockKeyholeOpen, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, WalletCards } from "lucide-react"
 import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
@@ -15,6 +15,12 @@ const labels = {
 
 const statusOrder: BookingStatus[] = ["pending", "confirmed", "in_progress", "completed", "cancelled"]
 const money = (amount: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(amount)
+const dispatchPinCopy = {
+  EN: { title: "Driver / Dispatch access", description: "Enter the PIN to open the operations screen.", label: "Access PIN", submit: "Unlock dispatch", invalid: "That PIN is not correct. Try again.", lock: "Lock dispatch", hint: "Access is remembered on this browser after unlocking" },
+  FR: { title: "Accès chauffeur / répartition", description: "Entrez le NIP pour ouvrir l’écran des opérations.", label: "NIP d’accès", submit: "Déverrouiller", invalid: "NIP incorrect. Réessayez.", lock: "Verrouiller", hint: "L’accès reste mémorisé dans ce navigateur après le déverrouillage" },
+  VI: { title: "Truy cập tài xế / điều phối", description: "Nhập mã PIN để mở màn hình điều hành.", label: "Mã PIN truy cập", submit: "Mở điều phối", invalid: "Mã PIN không đúng. Hãy thử lại.", lock: "Khóa điều phối", hint: "Quyền truy cập được ghi nhớ trên trình duyệt này sau khi mở khóa" },
+} satisfies Record<Language, Record<string, string>>
+const dispatchPinStorageKey = "youber-dispatch-unlocked"
 
 export function DriverDispatchView({ language, onLanguageChange, onBack }: Props) {
   const t = labels[language]
@@ -24,6 +30,32 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionErrorBookingId, setActionErrorBookingId] = useState<string | null>(null)
+  const [unlocked, setUnlocked] = useState(false)
+  const [pin, setPin] = useState("")
+  const [pinError, setPinError] = useState(false)
+  const pinText = dispatchPinCopy[language]
+  const configuredPin = process.env.NEXT_PUBLIC_DRIVER_DISPATCH_PIN || "2026"
+
+  useEffect(() => {
+    setUnlocked(window.localStorage.getItem(dispatchPinStorageKey) === "true")
+  }, [])
+
+  const unlockDispatch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (pin !== configuredPin) {
+      setPinError(true)
+      return
+    }
+    window.localStorage.setItem(dispatchPinStorageKey, "true")
+    setPinError(false)
+    setPin("")
+    setUnlocked(true)
+  }
+
+  const lockDispatch = () => {
+    window.localStorage.removeItem(dispatchPinStorageKey)
+    setUnlocked(false)
+  }
 
   useEffect(() => {
     const refresh = () => setBookings(readBookings())
@@ -95,10 +127,11 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
       <div className="driver-brand"><span className="driver-brand-mark"><CarFront/></span><div><strong>youber</strong><span>{t.subtitle}</span></div></div>
       <div className="driver-top-actions">
         <div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => onLanguageChange(lang)} aria-pressed={language === lang}>{lang}</button>)}</div>
+        {unlocked && <button className="role-button" onClick={lockDispatch}><LockKeyhole size={15}/>{pinText.lock}</button>}
         <button className="role-button" onClick={onBack}><ArrowLeft size={15}/>{t.customer}</button>
       </div>
     </header>
-    <section className="dispatch-content">
+    {unlocked ? <section className="dispatch-content">
       <div className="dispatch-heading"><div><span className="section-kicker">{t.vehicle}</span><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="dispatch-vehicle"><CarFront size={19}/><span>2026 Kia Carnival Hybrid</span></div></div>
       <div className="dispatch-status-tabs" role="tablist" aria-label={t.today}>{statusOrder.map(status => <button key={status} role="tab" aria-selected={activeStatus === status} className={activeStatus === status ? "active" : ""} onClick={() => setActiveStatus(status)}><span>{statusLabel(status)}</span><strong>{counts[status]}</strong></button>)}</div>
       <div className="dispatch-filters" role="group" aria-label={t.route}>{(["all", "local", "intercity"] as const).map(route => <button key={route} className={routeFilter === route ? "active" : ""} aria-pressed={routeFilter === route} onClick={() => setRouteFilter(route)}><Route size={14}/>{route === "all" ? t.all : route === "local" ? t.local : t.intercity}</button>)}</div>
@@ -124,6 +157,16 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
         </article>)}
       </div>
       <p className="dispatch-footnote"><ShieldCheck size={14}/>{t.collectionNote}</p>
-    </section>
+    </section> : <section className="dispatch-pin-screen">
+      <form className="dispatch-pin-card" onSubmit={unlockDispatch}>
+        <span className="dispatch-pin-icon"><LockKeyholeOpen/></span>
+        <h1>{pinText.title}</h1>
+        <p>{pinText.description}</p>
+        <label htmlFor="dispatch-pin">{pinText.label}</label>
+        <input id="dispatch-pin" type="password" inputMode="numeric" autoComplete="current-password" maxLength={12} value={pin} onChange={event => { setPin(event.target.value); setPinError(false) }} aria-invalid={pinError} aria-describedby={pinError ? "dispatch-pin-error" : "dispatch-pin-hint"} autoFocus />
+        {pinError ? <small id="dispatch-pin-error" className="dispatch-pin-error" role="alert">{pinText.invalid}</small> : <small id="dispatch-pin-hint">{pinText.hint}</small>}
+        <button type="submit" className="button-primary">{pinText.submit}</button>
+      </form>
+    </section>}
   </section>
 }

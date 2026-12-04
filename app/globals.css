@@ -140,7 +140,14 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
  .tip-cash-note { color: #77858a; font-size: 11px; line-height: 1.5; }
  .tip-presets { display: flex; gap: 7px; }
  .tip-presets button { flex: 1; padding: 7px 5px; border: 1px solid #d2ddda; border-radius: 7px; background: white; color: #52666b; font-size: 12px; font-weight: 650; }
- .tip-presets button.active { border-color: #00a88f; background: #e0f4ef; color: #007e6b; }
+ .tip-presets button.active { border-color: #00a88f; background: #e0f4ef; color: #007e6b; box-shadow: 0 0 0 1px #00a88f; }
+ .tip-presets button:focus-visible, .tax-toggle:focus-visible { outline: 2px solid #007e6b; outline-offset: 2px; }
+ .fare-adjustment-field.is-custom-active .percent-input { border-color: #00a88f; box-shadow: 0 0 0 1px #00a88f; }
+ .tax-toggle-row { align-items: center; }
+ .tax-toggle { display: inline-flex; align-items: center; width: 36px; height: 20px; padding: 2px; border: 1px solid #aab9b7; border-radius: 999px; background: #e2e9e8; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease; }
+ .tax-toggle span { width: 14px; height: 14px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #172b3433; transition: transform 160ms ease; }
+ .tax-toggle.is-on { border-color: #00a88f; background: #00a88f; }
+ .tax-toggle.is-on span { transform: translateX(16px); }
  .fare-grand-total { padding-top: 8px; border-top: 1px solid #dce4e3; color: #172b34; font-weight: 700; }
 
 .loading-option, .budget-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 11px 12px; border: 1px solid #77858a; border-radius: 9px; font-size: 11px; }

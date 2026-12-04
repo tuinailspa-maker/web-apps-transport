@@ -119,6 +119,9 @@ const extraCopy: Record<Language, T> = {
   },
 }
 
+const fuelPriceStorageKey = "youber-fuel-price-cad-per-litre"
+const fuelPriceUpdatedEvent = "youber-fuel-price-updated"
+
 function Field({ label, children, full = false }: { label: string; children: React.ReactNode; full?: boolean }) {
   return <div className={`field${full ? " full" : ""}`}><label>{label}</label>{children}</div>
 }
@@ -193,6 +196,23 @@ export default function TransportBookingApp() {
   const gstLabel = t.gstEnabled
   const qstLabel = t.qstEnabled
   const cashDue = service === "shop" ? estimatedTotal : estimatedTotal - interacDeposit
+  useEffect(() => {
+    const savedValue = window.localStorage.getItem(fuelPriceStorageKey)
+    const savedFuelPrice = savedValue === null ? Number.NaN : Number(savedValue)
+    if (Number.isFinite(savedFuelPrice) && savedFuelPrice >= 0 && savedFuelPrice <= 5) setFuelPrice(savedFuelPrice)
+    const syncFuelPrice = () => {
+      const storedValue = window.localStorage.getItem(fuelPriceStorageKey)
+      const stored = storedValue === null ? Number.NaN : Number(storedValue)
+      if (Number.isFinite(stored) && stored >= 0 && stored <= 5) setFuelPrice(stored)
+    }
+    window.addEventListener(fuelPriceUpdatedEvent, syncFuelPrice)
+    window.addEventListener("storage", syncFuelPrice)
+    return () => {
+      window.removeEventListener(fuelPriceUpdatedEvent, syncFuelPrice)
+      window.removeEventListener("storage", syncFuelPrice)
+    }
+  }, [])
+
   useEffect(() => {
     const savedLanguage = window.localStorage.getItem("youber-language")
     if (savedLanguage === "EN" || savedLanguage === "FR" || savedLanguage === "VI") setLanguage(savedLanguage)
@@ -355,7 +375,6 @@ export default function TransportBookingApp() {
               <button className="tier-select" disabled={quoteLocked} aria-pressed={service === id} onClick={() => { setService(id); setStep(1); setGuarantee("cash"); setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setCustomRequestDraft(null) }}><span className="tier-icon"><Icon size={19}/></span><span className="tier-info"><strong>{id === "cargo" ? t.tierCargo : t.tierShop}</strong><small>{id === "cargo" ? t.cargoDesc : t.shopDesc}</small></span><span className="tier-price"><strong>${(fareFor(id)).toFixed(2)}</strong><small>CAD</small></span><span className={`tier-radio${service === id ? " checked" : ""}`}>{service === id && <Check size={13}/>}</span></button>
               {service === id && <details className="fare-details"><summary>{t.breakdown}<span>+</span></summary><div className="fare-rows">{id === "cargo" ? <><div><span>{t.baseFare}</span><strong>$20.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.8).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .25).toFixed(2)}</strong></div>{helpLoading && <div><span>{t.loadingFee}</span><strong>$20.00</strong></div>}</> : <><div><span>{t.shoppingFee}</span><strong>$18.00</strong></div><div><span>{t.perKm} · {distanceKm.toFixed(1)} km</span><strong>${(distanceKm * 1.5).toFixed(2)}</strong></div><div><span>{t.perMinute} · {Math.round(durationMinutes)} min</span><strong>${(durationMinutes * .2).toFixed(2)}</strong></div></>}<div><span>{t.fuelEstimate} · {fuelLiters.toFixed(2)} L</span><strong>${fuelCost.toFixed(2)}</strong></div><div><span>{t.subtotal}</span><strong>${subtotal.toFixed(2)}</strong></div><div><span>{gstLabel}</span><strong>${gstAmount.toFixed(2)}</strong></div><div><span>{qstLabel}</span><strong>${qstAmount.toFixed(2)}</strong></div><div><span>{t.tip} · {tipRate}%</span><strong>${tipAmount.toFixed(2)}</strong></div><div className="fare-breakdown-total"><span>{t.estimatedTotal}</span><strong>${estimatedTotal.toFixed(2)}</strong></div></div></details>}
             </div>)}</div>
-            <div className="fuel-price-field"><span className="fuel-copy"><label htmlFor="fuel-price"><strong>{t.fuelPrice}</strong></label><small>{t.fuelModel}</small></span><div className="fuel-price-tools"><div className="fuel-adjust-buttons"><button type="button" aria-label={extra.fuelDown} disabled={quoteLocked} onClick={() => setFuelPrice(value => Math.max(0, Math.round((value - 0.05) * 100) / 100))}>−0.05</button><button type="button" aria-label={extra.fuelUp} disabled={quoteLocked} onClick={() => setFuelPrice(value => Math.min(5, Math.round((value + 0.05) * 100) / 100))}>+0.05</button><button type="button" disabled={quoteLocked} onClick={() => setFuelPrice(1.65)}>{extra.fuelReset}</button></div><span className="fuel-price-input"><input id="fuel-price" type="number" min="0" max="5" step="0.01" value={fuelPrice} disabled={quoteLocked} onChange={event => setFuelPrice(Math.min(5, Math.max(0, Number(event.target.value) || 0)))}/><span>CAD/L</span></span></div></div>
             {service === "cargo" && <label className="loading-option"><input type="checkbox" checked={helpLoading} disabled={quoteLocked} onChange={event => setHelpLoading(event.target.checked)}/><span>{t.loading}</span><strong>+$20</strong></label>}
             {service === "shop" && <label className="budget-option"><span>{t.budget}</span><span className="budget-input"><span>$</span><input id="budget" aria-label={t.budget} type="number" min="0" max="100000" value={budget} disabled={quoteLocked} onChange={event => setBudget(Math.min(100000, Math.max(0, Number(event.target.value) || 0)))}/><small>CAD</small></span></label>}
             <div className="payment-strip"><div className="payment-guarantee"><span className="payment-label">{t.upfront}</span><strong>{guarantee === "hold" ? `${holdAmountLabel} · ${t.cardHold}` : guarantee === "interac" ? `${service === "shop" ? `$${budget.toFixed(2)}` : "$75"} CAD · Interac` : extra.cashFirst}</strong><small>{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : t.cashDesc}</small></div><div className="payment-divider"/><div className="payment-cash"><span className="payment-label">{t.dueCompletion}</span><strong>${cashDue.toFixed(2)} <small>CAD</small></strong><small>{t.cashDesc}</small></div></div>
@@ -421,7 +440,7 @@ export default function TransportBookingApp() {
       </section>}
 
       <div className="bottom-note" hidden={admin}>{t.footer} · {t.vehicle}</div>
-      {admin && <DriverDispatchView language={language} onLanguageChange={setLanguage} onBack={() => setAdmin(false)} />}
+      {admin && <DriverDispatchView language={language} onLanguageChange={setLanguage} onBack={() => setAdmin(false)} fuelPrice={fuelPrice} onFuelPriceChange={value => { const next = Math.min(5, Math.max(0, Number(value.toFixed(2)))); setFuelPrice(next); window.localStorage.setItem(fuelPriceStorageKey, String(next)); window.dispatchEvent(new Event(fuelPriceUpdatedEvent)) }} onFuelPriceReset={() => { setFuelPrice(1.65); window.localStorage.setItem(fuelPriceStorageKey, "1.65"); window.dispatchEvent(new Event(fuelPriceUpdatedEvent)) }} />}
     </main>
     <CustomRequestModal open={customRequestOpen} language={language} initialPickup={pickup} initialDropoff={dropoff} initialDate={bookingDate} initialTime={timeSlot} labels={{ ...t, ...extra }} onClose={closeCustomRequest} onSubmit={submitCustomRequest} />
     {toast && <div className="toast" role="status">{toast}</div>}

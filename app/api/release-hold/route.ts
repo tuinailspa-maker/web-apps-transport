@@ -3,7 +3,6 @@ import Stripe from "stripe"
 
 export const runtime = "nodejs"
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 const paymentIntentPattern = /^pi_[A-Za-z0-9_]+$/
 const bookingIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -37,7 +36,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The card authorization could not be verified." }, { status: 400 })
   }
 
+  const secretKey = process.env.STRIPE_SECRET_KEY
+  if (!secretKey) {
+    return NextResponse.json({ status: "skipped", message: "Stripe is not configured; no card action was sent." })
+  }
+
   try {
+    const stripe = new Stripe(secretKey)
     const intent = await stripe.paymentIntents.retrieve(paymentIntentId)
     if (intent.client_secret !== clientSecret || intent.metadata.booking_id !== bookingId || intent.capture_method !== "manual") {
       return NextResponse.json({ error: "The card authorization could not be verified." }, { status: 403 })
@@ -50,7 +55,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Only an authorized card hold can be released." }, { status: 409 })
     }
 
-    await stripe.paymentIntents.cancel(paymentIntentId)
+    await stripe.paymentIntents.cancel(paymentIntentId, {}, { idempotencyKey: `youber-customer-release-${bookingId}` })
     return NextResponse.json({ status: "released" })
   } catch {
     return NextResponse.json({ error: "The card hold could not be released right now." }, { status: 502 })

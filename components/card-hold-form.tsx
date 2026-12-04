@@ -81,6 +81,9 @@ export function CardHoldForm({ service, pickup, dropoff, labels, onAuthorized }:
   }
 
   return <div className="card-hold-box">
+    <button className="button-secondary" type="button" disabled>
+      {labels.holdReady}
+    </button>
     <div className="card-hold-amount"><span>{labels.holdAmount}</span><strong>${(hold.amount / 100).toFixed(2)} CAD</strong></div>
     <p>{labels.cardSecurityNote}</p>
     <Elements stripe={stripePromise} options={{ clientSecret: hold.clientSecret, appearance: { theme: "stripe" } }}>

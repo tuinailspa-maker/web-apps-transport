@@ -178,7 +178,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack }: Props
               <div><span>{settlement.serviceAfterTax}</span><strong>{formatSettlementMoney(serviceTotal, language)}</strong></div>
               <div><span>{settlement.upfrontReceived}</span><strong>{formatSettlementMoney(upfrontReceived, language)}</strong></div>
               <div><span>{settlement.actualInvoice}</span><strong>{formatSettlementMoney(actualItemTotal, language)}</strong></div>
-              <div className="settlement-variance"><span>{itemVariance > 0 ? settlement.shortfall : itemVariance < 0 ? settlement.surplus : settlement.matched}</span><strong className={itemVariance > 0 ? "settlement-positive" : itemVariance < 0 ? "settlement-negative" : ""}>{itemVariance > 0 ? "+" : itemVariance < 0 ? "−" : ""}{formatSettlementMoney(Math.abs(itemVariance), language)}</strong></div>
+              <div className="settlement-variance"><span>{settlement.itemVariance}</span><strong className={itemVariance > 0 ? "settlement-positive" : itemVariance < 0 ? "settlement-negative" : ""}>{itemVariance > 0 ? "+" : itemVariance < 0 ? "−" : ""}{formatSettlementMoney(Math.abs(itemVariance), language)}{itemVariance > 0 ? ` · ${settlement.shortfall}` : itemVariance < 0 ? ` · ${settlement.surplus}` : ` · ${settlement.matched}`}</strong></div>
               <div className="settlement-final"><span>{settlement.finalBill}</span><strong>{formatSettlementMoney(finalDeliveryBill, language)}</strong></div>
             </div>
             {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}

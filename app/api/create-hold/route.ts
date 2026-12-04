@@ -5,14 +5,33 @@ export const runtime = "nodejs"
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 const bookingIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const trustedProductionHost = "tri-web-apps-transport.vercel.app"
 
-function isSameOrigin(request: Request) {
+function isTrustedOrigin(request: Request) {
   const origin = request.headers.get("origin")
-  return origin !== null && origin === new URL(request.url).origin
+  if (!origin) return false
+
+  try {
+    const parsedOrigin = new URL(origin)
+    const requestOrigin = new URL(request.url).origin
+    const hostname = parsedOrigin.hostname.toLowerCase()
+    if (parsedOrigin.protocol !== "https:" && parsedOrigin.protocol !== "http:") return false
+
+    return origin === requestOrigin ||
+      hostname === trustedProductionHost ||
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname.endsWith(".v0.build") ||
+      hostname === "v0.app" ||
+      hostname.endsWith(".v0.app")
+  } catch {
+    return false
+  }
 }
 
 export async function POST(request: Request) {
-  if (!isSameOrigin(request)) {
+  if (!isTrustedOrigin(request)) {
     return NextResponse.json({ error: "Request origin could not be verified." }, { status: 403 })
   }
 

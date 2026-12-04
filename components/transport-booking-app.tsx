@@ -3,9 +3,11 @@
 import { useCallback, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { calculateBookingTotals, calculateServiceFare, formatHoldCurrency } from "@/lib/booking-pricing"
+import { saveBooking } from "@/lib/booking-store"
 import { BookingMap } from "@/components/booking-map"
 import { CardHoldForm } from "@/components/card-hold-form"
 import { CustomRequestModal, type CustomRequestDraft } from "@/components/custom-request-modal"
+import { DriverDispatchView } from "@/components/driver-dispatch-view"
 
 type Language = "EN" | "FR" | "VI"
 type Service = "cargo" | "shop"
@@ -132,6 +134,12 @@ export default function TransportBookingApp() {
   const [holdQuoteLocked, setHoldQuoteLocked] = useState(false)
   const [releaseError, setReleaseError] = useState("")
   const [helpLoading, setHelpLoading] = useState(false)
+  const [customerName, setCustomerName] = useState("")
+  const [customerPhone, setCustomerPhone] = useState("")
+  const [contactError, setContactError] = useState("")
+  const [cargoItems, setCargoItems] = useState("")
+  const [storeName, setStoreName] = useState("")
+  const [shoppingList, setShoppingList] = useState("")
   const [budget, setBudget] = useState(120)
   const [fuelPrice, setFuelPrice] = useState(1.65)
   const [tipRate, setTipRate] = useState(0)
@@ -251,16 +259,47 @@ export default function TransportBookingApp() {
     intercity: t.requestIntercity,
     other: t.requestOther,
   })[requestType] ?? t.requestOther
+  const persistConfirmedBooking = () => {
+    const bookingId = crypto.randomUUID()
+    const customType = customRequestDraft?.requestType
+    const holdStatus = guarantee === "hold" && holdDetails ? "authorized" : guarantee === "interac" ? "deposit_selected" : "none"
+    saveBooking({
+      id: bookingId,
+      createdAt: new Date().toISOString(),
+      status: "pending",
+      service,
+      requestType: customType ? customRequestTypeLabel(customType) : service === "shop" ? t.tierShop : t.tierCargo,
+      customerName: customRequestDraft?.contactName || customerName,
+      customerPhone: customRequestDraft?.contactPhone || customerPhone,
+      pickup,
+      dropoff,
+      date: bookingDate,
+      time: timeSlot,
+      routeType: isToronto ? "intercity" : "local",
+      shoppingList: customRequestDraft?.details || (service === "shop" ? `${storeName ? `${storeName}: ` : ""}${shoppingList}` : cargoItems),
+      budget: service === "shop" ? budget : 0,
+      subtotal,
+      gst: gstAmount,
+      qst: qstAmount,
+      tipRate,
+      tipAmount,
+      cashDue,
+      guarantee,
+      holdStatus,
+      holdAmount: holdDetails?.amount ? holdDetails.amount / 100 : guarantee === "interac" ? interacDeposit : 0,
+      paymentIntentId: holdDetails?.paymentIntentId,
+    })
+  }
 
   return <div className="app-shell">
     <main>
-      <section className="map-booking" aria-label={t.whereTo}>
+      <section className="map-booking" aria-label={t.whereTo} hidden={admin}>
         <div className="map-topline"><span className="eyebrow"><span className="map-live-dot"/>{t.whereTo}</span><span className="vehicle-pill"><CarFront size={15}/>{t.vehicle}</span></div>
         <BookingMap pickup={pickup} dropoff={dropoff} pickupInputRef={pickupInputRef} dropoffInputRef={dropoffInputRef} onRouteMetrics={handleRouteMetrics} onLocationSelect={handleLocationSelect} onUseMe={value => setLocation(value, "pickup")} labels={{ pickup: t.mapPickup, destination: t.mapDestination, recenter: t.mapRecenter, me: t.mapMe, myLocation: t.mapMyLocation, locationNotice: t.mapLocationNotice, route: t.mapRoute, traffic: t.mapTraffic, mapApiNotice: t.mapApiNotice, mapLoading: t.mapLoading, routeError: t.routeError, directionsUnavailable: t.directionsUnavailable }} />
         <aside className="booking-sidebar">
           <header className="topbar"><div className="topbar-inner">
             <div className="brand"><div className="brand-mark"><CarFront size={21}/></div><div><div className="brand-name">youber</div><div className="brand-sub">{t.navSub}</div></div><span className="beta-pill">{t.beta}</span></div>
-            <div className="top-actions"><div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => setLanguage(lang)} aria-pressed={language === lang}>{lang}</button>)}</div><button className="role-button" onClick={() => setAdmin(!admin)}><Users size={15}/><span>{admin ? t.customer : t.driver}</span></button></div>
+            <div className="top-actions"><div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => setLanguage(lang)} aria-pressed={language === lang}>{lang}</button>)}</div><button className="role-button" aria-label={admin ? t.customer : t.driver} onClick={() => setAdmin(!admin)}><Users size={15}/><span>{admin ? t.customer : t.driver}</span></button></div>
           </div></header>
           <div className={`booking-sheet${sheetExpanded ? " expanded" : " collapsed"}`}>
           <button className="sheet-handle" aria-label={sheetExpanded ? "Collapse booking options" : "Expand booking options"} aria-expanded={sheetExpanded} onClick={() => setSheetExpanded(!sheetExpanded)}><span/></button>
@@ -305,31 +344,34 @@ export default function TransportBookingApp() {
         </div></aside>
       </section>
 
-      <div className="section-head"><div><div className="section-kicker">{t.stepOne}</div><h2 className="section-title">{t.stepOneSub}</h2></div><div className="section-caption">{t.vehicle}</div></div>
+      <div className="section-head" hidden={admin}><div><div className="section-kicker">{t.stepOne}</div><h2 className="section-title">{t.stepOneSub}</h2></div><div className="section-caption">{t.vehicle}</div></div>
 
-      {!booking ? <div className="booking-layout">
+      {!booking ? <div className="booking-layout" hidden={admin}>
         <section className="form-panel">
           <div className="step-header"><div className="step-title"><div className="step-number">{step}</div><div><h2>{step === 1 ? t.stepOne : t.stepTwo}</h2><p>{step === 1 ? t.stepOneSub : t.stepTwoSub}</p></div></div><div className="step-dots"><span className={`step-dot${step >= 1 ? " active" : ""}`}/><span className={`step-dot${step >= 2 ? " active" : ""}`}/></div></div>
           {step === 1 ? <>
             <div className="field-grid">
+              <Field label={t.contactName}><input aria-label={t.contactName} autoComplete="name" value={customerName} aria-invalid={Boolean(contactError && !customerName.trim())} onChange={event => { setCustomerName(event.target.value); setContactError("") }} required /></Field>
+              <Field label={t.contactPhone}><input aria-label={t.contactPhone} type="tel" autoComplete="tel" value={customerPhone} aria-invalid={Boolean(contactError && !customerPhone.trim())} onChange={event => { setCustomerPhone(event.target.value); setContactError("") }} required /></Field>
               <Field label={t.date}><div className="input-wrap"><CalendarDays size={15}/><input aria-label={t.date} type="date" value={bookingDate} onChange={e => setBookingDate(e.target.value)}/></div></Field>
               <Field label={t.time}><div className="input-wrap"><Clock3 size={15}/><select aria-label={t.time} value={timeSlot} onChange={e => setTimeSlot(e.target.value)}><option value="08:00">8:00 AM</option><option value="10:30">10:30 AM</option><option value="13:00">1:00 PM</option><option value="16:00">4:00 PM</option></select></div></Field>
-              {service === "cargo" && <><Field label={t.itemDesc}><input aria-label={t.itemDesc} placeholder={language === "FR" ? "Ex. canapé, boîtes…" : language === "VI" ? "VD: sofa, thùng đồ…" : "e.g. sofa, moving boxes…"}/></Field><Field label={t.boxes}><select aria-label={t.boxes} defaultValue="few"><option value="few">1–5</option><option value="some">6–10</option><option value="large">Large item</option></select></Field></>}
-              {service === "shop" && <><Field label={t.store}><input aria-label={t.store} placeholder="Costco, Marché Fu Tai…"/></Field><Field label={t.list} full><textarea aria-label={t.list} placeholder={language === "FR" ? "Ajoutez des articles, quantités ou préférences…" : language === "VI" ? "Ghi mặt hàng, số lượng hoặc yêu cầu…" : "Add items, quantities, or preferences…"}/></Field></>}
+              {service === "cargo" && <><Field label={t.itemDesc}><input aria-label={t.itemDesc} value={cargoItems} onChange={event => setCargoItems(event.target.value)} placeholder={language === "FR" ? "Ex. canapé, boîtes…" : language === "VI" ? "VD: sofa, thùng đồ…" : "e.g. sofa, moving boxes…"}/></Field><Field label={t.boxes}><select aria-label={t.boxes} defaultValue="few"><option value="few">1–5</option><option value="some">6–10</option><option value="large">Large item</option></select></Field></>}
+              {service === "shop" && <><Field label={t.store}><input aria-label={t.store} value={storeName} onChange={event => setStoreName(event.target.value)} placeholder="Costco, Marché Fu Tai…"/></Field><Field label={t.list} full><textarea aria-label={t.list} value={shoppingList} onChange={event => setShoppingList(event.target.value)} placeholder={language === "FR" ? "Ajoutez des articles, quantités ou préférences…" : language === "VI" ? "Ghi mặt hàng, số lượng hoặc yêu cầu…" : "Add items, quantities, or preferences…"}/></Field></>}
               <Field label={t.notes} full><textarea aria-label={t.notes} placeholder={t.notesHint}/></Field>
             </div>
-            <div className="panel-actions"><span/><button className="button-primary" onClick={() => setStep(2)}>{t.next}<ArrowRight size={15}/></button></div>
+            {contactError && <p className="form-error" role="alert">{contactError}</p>}
+            <div className="panel-actions"><span/><button className="button-primary" onClick={() => { if (!customerName.trim() || !customerPhone.trim()) { setContactError(language === "FR" ? "Veuillez saisir votre nom et votre numéro de téléphone." : language === "VI" ? "Vui lòng nhập tên và số điện thoại của bạn." : "Enter your name and phone number to continue."); return } setContactError(""); setStep(2) }}>{t.next}<ArrowRight size={15}/></button></div>
           </> : <>
             {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
             {guarantee === "hold" && holdDetails && <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div>}
             {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
             <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</span></div>
-            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails} onClick={() => { setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
+            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails} onClick={() => { persistConfirmedBooking(); setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
             <div className="bottom-note">{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</div>
           </>}
         </section>
         <aside className="summary-panel"><div className="summary-top"><h3>{t.estimate}</h3><span className="live-badge"><span className="live-dot"/>{t.local}</span></div><div className="summary-service"><span className="summary-service-icon">{service === "cargo" ? <BriefcaseBusiness size={17}/> : <ShoppingBasket size={18}/>}</span><span><strong>{t[service]}</strong><span>{t.vehicle}</span></span></div><div className="summary-line"><span>{t.pickup}</span><strong>{pickup || "—"}</strong></div><div className="summary-line"><span>{t.dropoff}</span><strong>{dropoff || "—"}</strong></div><div className="summary-line"><span>{t.date}</span><strong>{dateLabel} · {timeLabel}</strong></div><div className="price-total"><span>{t.total}</span><strong>${cashDue.toFixed(2)} <span className="cad">CAD</span></strong></div><div className="cash-note"><WalletCards size={15} style={{flex:"none"}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc}</span></div></aside>
-      </div> : <section className="confirmation-panel"><div className="confirmation-head"><div style={{display:"flex",alignItems:"center",gap:13}}><span className="confirmed-icon"><BadgeCheck size={24}/></span><div><h2>{t.successTitle}</h2><p>{t.successSub}</p></div></div><span className="booking-id">{t.booking} #MC-2026</span></div>
+      </div> : <section className="confirmation-panel" hidden={admin}><div className="confirmation-head"><div style={{display:"flex",alignItems:"center",gap:13}}><span className="confirmed-icon"><BadgeCheck size={24}/></span><div><h2>{t.successTitle}</h2><p>{t.successSub}</p></div></div><span className="booking-id">{t.booking} #MC-2026</span></div>
         <div className="tracker">{[t.requested,t.confirmed,t.progress,guarantee === "hold" ? t.completed : guarantee === "interac" ? t.interacCompleted : extra.completedCash].map((label,index) => <div key={label} className={`tracker-step${index <= status ? " done" : ""}`}><span className="tracker-dot">{index < status ? <Check size={13}/> : index + 1}</span>{label}</div>)}</div>
         <div className="confirm-details"><div className="detail-box"><span>{t.service}</span><strong>{t[service]}</strong></div><div className="detail-box"><span>{t.route}</span><strong>{pickup} → {dropoff}</strong></div><div className="detail-box"><span>{t.eta}</span><strong>{dateLabel} · {timeLabel}</strong></div></div>
         {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
@@ -339,8 +381,8 @@ export default function TransportBookingApp() {
         <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setBooking(false); setStep(1); setStatus(0); setCancelled(false); setHoldDetails(null); setHoldReleased(false); setCustomRequestDraft(null) }}>{t.reset}</button><button className="button-primary" onClick={() => { if (status >= 2) { void markCashReceived(); return } setStatus(status + 1) }}>{status < 2 ? t.confirmed : status === 2 ? t.received : holdReleased ? t.completed : t.confirmed}<ArrowRight size={14}/></button></div>
       </section>}
 
-      {admin && <section className="admin-panel"><div className="admin-head"><h2>{t.adminTitle}</h2><span>{t.adminCount}</span></div><div className="admin-booking"><div><strong>{pickup} → {dropoff}</strong><p>{dateLabel} · {timeLabel} · {t[service]} · #MC-2026</p><span className={`admin-status${cancelled ? " cancelled" : ""}`} role="status">{cancelled ? t.cancelled : [t.requested,t.confirmed,t.progress,guarantee === "hold" ? holdReleased ? t.completed : t.holdPending : guarantee === "interac" ? t.interacCompleted : extra.completedCash][status]}</span></div><div className="admin-actions"><button onClick={() => {setCancelled(false);setStatus(Math.max(status,2));notify(t.startedToast)}}>{t.start}</button><button className="success-action" onClick={() => void markCashReceived()}>{guarantee === "hold" ? t.received : guarantee === "interac" ? t.interacReceived : extra.completedCash}</button><button onClick={() => {setCancelled(true);notify(t.cancelToast)}}>{t.cancel}</button></div></div>{cancelled && holdDetails && <div className="manual-capture-note"><p>{extra.manualCaptureNotice}</p><a href={holdDetails.dashboardUrl} target="_blank" rel="noopener noreferrer">Stripe Dashboard</a></div>}</section>}
-      <div className="bottom-note">{t.footer} · {t.vehicle}</div>
+      <div className="bottom-note" hidden={admin}>{t.footer} · {t.vehicle}</div>
+      {admin && <DriverDispatchView language={language} onLanguageChange={setLanguage} onBack={() => setAdmin(false)} />}
     </main>
     <CustomRequestModal open={customRequestOpen} language={language} initialPickup={pickup} initialDropoff={dropoff} initialDate={bookingDate} initialTime={timeSlot} labels={{ ...t, ...extra }} onClose={closeCustomRequest} onSubmit={submitCustomRequest} />
     {toast && <div className="toast" role="status">{toast}</div>}

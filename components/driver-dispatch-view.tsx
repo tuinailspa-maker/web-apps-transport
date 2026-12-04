@@ -1,0 +1,78 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import { ArrowLeft, CarFront, Check, Clock3, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, WalletCards } from "lucide-react"
+import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type StoredBooking } from "@/lib/booking-store"
+
+type Language = "EN" | "FR" | "VI"
+type Props = { language: Language; onLanguageChange: (language: Language) => void; onBack: () => void }
+
+const labels = {
+  EN: { title: "Driver dispatch", subtitle: "2026 Kia Carnival · Montreal operations", customer: "Customer view", pending: "Awaiting confirmation", confirmed: "Card held / deposit", in_progress: "On the road", completed: "Completed", local: "Montreal local", intercity: "Montreal–Toronto", all: "All routes", today: "Bookings", empty: "No bookings yet", emptyHint: "New customer reservations will appear here automatically.", confirm: "Confirm booking", start: "Start trip", complete: "Cash collected · complete", customerLabel: "Customer", route: "Route", service: "Service", date: "Pickup time", shopping: "Shopping list", noShoppingList: "No item list supplied", budget: "Shopping budget", due: "Cash to collect", tip: "Tip", guarantee: "Card guarantee", cash: "Cash only", hold: "Card authorized", deposit: "Interac deposit selected", releasePending: "Release pending", releaseNote: "Cash collected and trip completed. Review the authorized Stripe hold and release it after confirming the cash payment; capture manually only for a qualifying late cancellation or no-show.", noHoldNote: "No card hold to release. Cash collection recorded for this test booking.", passenger: "Customer details", vehicle: "Assigned vehicle", cleared: "Card hold released / handled", routeLocal: "Local Montreal", routeIntercity: "Intercity route", collectionNote: "Driver action recorded locally for testing.", pickup: "Pickup", dropoff: "Drop-off", vehicleModel: "2026 Kia Carnival", subtotal: "Subtotal", gst: "GST 5%", qst: "QST 9.975%" },
+  FR: { title: "Répartition chauffeur", subtitle: "Kia Carnival 2026 · opérations Montréal", customer: "Vue client", pending: "En attente de confirmation", confirmed: "Carte préautorisée / dépôt", in_progress: "En route", completed: "Terminé", local: "Montréal local", intercity: "Montréal–Toronto", all: "Tous les trajets", today: "Réservations", empty: "Aucune réservation", emptyHint: "Les nouvelles réservations apparaîtront automatiquement ici.", confirm: "Confirmer la réservation", start: "Commencer le trajet", complete: "Comptant reçu · terminer", customerLabel: "Client", route: "Itinéraire", service: "Service", date: "Heure de prise en charge", shopping: "Liste d’achats", noShoppingList: "Aucune liste d’articles fournie", budget: "Budget d’achats", due: "Comptant à percevoir", tip: "Pourboire", guarantee: "Garantie par carte", cash: "Comptant seulement", hold: "Carte préautorisée", deposit: "Dépôt Interac sélectionné", releasePending: "Libération à traiter", releaseNote: "Comptant reçu et trajet terminé. Vérifiez la préautorisation Stripe et libérez-la après confirmation du paiement comptant; capture manuelle uniquement en cas d’annulation tardive admissible ou d’absence.", noHoldNote: "Aucune préautorisation à libérer. Le paiement comptant est enregistré localement pour ce test.", passenger: "Coordonnées du client", vehicle: "Véhicule assigné", cleared: "Préautorisation libérée / traitée", routeLocal: "Trajet local Montréal", routeIntercity: "Trajet interurbain", collectionNote: "Action du chauffeur enregistrée localement pour le test.", pickup: "Départ", dropoff: "Arrivée", vehicleModel: "Kia Carnival 2026", subtotal: "Sous-total", gst: "TPS 5%", qst: "TVQ 9,975%" },
+  VI: { title: "Điều phối tài xế", subtitle: "Kia Carnival 2026 · hoạt động Montreal", customer: "Giao diện khách hàng", pending: "Chờ xác nhận", confirmed: "Đã giữ thẻ / đặt cọc", in_progress: "Đang chạy", completed: "Hoàn tất", local: "Nội thành Montreal", intercity: "Montreal–Toronto", all: "Tất cả tuyến", today: "Đơn đặt lịch", empty: "Chưa có đơn đặt lịch", emptyHint: "Đơn mới từ giao diện khách hàng sẽ tự động xuất hiện tại đây.", confirm: "Xác nhận lịch", start: "Bắt đầu chuyến", complete: "Đã thu tiền mặt · hoàn tất", customerLabel: "Khách hàng", route: "Lộ trình", service: "Dịch vụ", date: "Thời gian đón", shopping: "Danh sách mua sắm", noShoppingList: "Chưa cung cấp danh sách mặt hàng", budget: "Ngân sách mua hàng", due: "Tiền mặt cần thu", tip: "Tiền boa", guarantee: "Đảm bảo thẻ", cash: "Chỉ tiền mặt", hold: "Đã giữ thẻ", deposit: "Đã chọn đặt cọc Interac", releasePending: "Chờ xử lý hoàn giữ", releaseNote: "Đã nhận tiền mặt và hoàn tất chuyến. Kiểm tra lệnh giữ Stripe và giải phóng sau khi xác nhận tiền mặt; chỉ thu thủ công nếu đủ điều kiện hủy muộn hoặc khách vắng mặt.", noHoldNote: "Không có khoản giữ thẻ cần giải phóng. Đã ghi nhận thu tiền mặt cho đơn thử nghiệm này.", passenger: "Thông tin khách", vehicle: "Xe được phân công", cleared: "Đã giải phóng / xử lý khoản giữ", routeLocal: "Tuyến nội thành Montreal", routeIntercity: "Tuyến liên tỉnh", collectionNote: "Thao tác tài xế được lưu cục bộ để thử nghiệm.", pickup: "Điểm đón", dropoff: "Điểm trả", vehicleModel: "Kia Carnival 2026", subtotal: "Tạm tính", gst: "GST 5%", qst: "QST 9.975%" },
+} satisfies Record<Language, Record<string, string>>
+
+const statusOrder: BookingStatus[] = ["pending", "confirmed", "in_progress", "completed"]
+const money = (amount: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(amount)
+
+export function DriverDispatchView({ language, onLanguageChange, onBack }: Props) {
+  const t = labels[language]
+  const [bookings, setBookings] = useState<StoredBooking[]>([])
+  const [activeStatus, setActiveStatus] = useState<BookingStatus>("pending")
+  const [routeFilter, setRouteFilter] = useState<"all" | "local" | "intercity">("all")
+
+  useEffect(() => {
+    const refresh = () => setBookings(readBookings())
+    refresh()
+    window.addEventListener(BOOKINGS_UPDATED_EVENT, refresh)
+    window.addEventListener("storage", refresh)
+    return () => {
+      window.removeEventListener(BOOKINGS_UPDATED_EVENT, refresh)
+      window.removeEventListener("storage", refresh)
+    }
+  }, [])
+
+  const counts = useMemo(() => statusOrder.reduce((result, status) => {
+    result[status] = bookings.filter(booking => booking.status === status).length
+    return result
+  }, {} as Record<BookingStatus, number>), [bookings])
+  const visibleBookings = bookings.filter(booking => booking.status === activeStatus && (routeFilter === "all" || booking.routeType === routeFilter))
+  const statusLabel = (status: BookingStatus) => t[status]
+
+  const updateStatus = (booking: StoredBooking, status: BookingStatus) => {
+    const update: Partial<StoredBooking> = { status }
+    if (status === "completed") {
+      update.driverNote = booking.holdStatus === "authorized" ? t.releasePending : t.noHoldNote
+      if (booking.holdStatus === "authorized") update.holdStatus = "release_pending"
+    }
+    setBookings(updateBooking(booking.id, update))
+  }
+
+  return <section className="driver-shell" aria-label={t.title}>
+    <header className="driver-topbar">
+      <div className="driver-brand"><span className="driver-brand-mark"><CarFront/></span><div><strong>youber</strong><span>{t.subtitle}</span></div></div>
+      <div className="driver-top-actions">
+        <div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => onLanguageChange(lang)} aria-pressed={language === lang}>{lang}</button>)}</div>
+        <button className="role-button" onClick={onBack}><ArrowLeft size={15}/>{t.customer}</button>
+      </div>
+    </header>
+    <section className="dispatch-content">
+      <div className="dispatch-heading"><div><span className="section-kicker">{t.vehicle}</span><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="dispatch-vehicle"><CarFront size={19}/><span>2026 Kia Carnival Hybrid</span></div></div>
+      <div className="dispatch-status-tabs" role="tablist" aria-label={t.today}>{statusOrder.map(status => <button key={status} role="tab" aria-selected={activeStatus === status} className={activeStatus === status ? "active" : ""} onClick={() => setActiveStatus(status)}><span>{statusLabel(status)}</span><strong>{counts[status]}</strong></button>)}</div>
+      <div className="dispatch-filters" role="group" aria-label={t.route}>{(["all", "local", "intercity"] as const).map(route => <button key={route} className={routeFilter === route ? "active" : ""} aria-pressed={routeFilter === route} onClick={() => setRouteFilter(route)}><Route size={14}/>{route === "all" ? t.all : route === "local" ? t.local : t.intercity}</button>)}</div>
+      <div className="dispatch-list" aria-live="polite">
+        {visibleBookings.length === 0 ? <div className="dispatch-empty"><span className="dispatch-empty-icon"><Clock3/></span><h2>{t.empty}</h2><p>{t.emptyHint}</p></div> : visibleBookings.map(booking => <article className="dispatch-card" key={booking.id}>
+          <div className="dispatch-card-head"><div><span className={`dispatch-status dispatch-status-${booking.status}`}>{statusLabel(booking.status)}</span><span className="dispatch-id">{booking.id.slice(0, 8).toUpperCase()}</span></div><strong>{booking.routeType === "intercity" ? t.routeIntercity : t.routeLocal}</strong></div>
+          <div className="dispatch-route"><div className="dispatch-route-line"><span/><i/><span/></div><div><div><small>{t.pickup}</small><strong>{booking.pickup}</strong></div><div><small>{t.dropoff}</small><strong>{booking.dropoff}</strong></div></div></div>
+          <div className="dispatch-info-grid"><div><span>{t.customerLabel}</span><strong>{booking.customerName || "—"}</strong><a href={`tel:${booking.customerPhone}`}><Phone size={13}/>{booking.customerPhone || "—"}</a></div><div><span>{t.date}</span><strong>{booking.date} · {booking.time}</strong><small><MapPin size={13}/>{booking.routeType === "intercity" ? t.intercity : t.local}</small></div><div><span>{t.service}</span><strong>{booking.requestType || (booking.service === "shop" ? "Personal shopper" : "Cargo")}</strong><small><CarFront size={13}/>{t.vehicleModel}</small></div><div><span>{t.guarantee}</span><strong className="dispatch-payment"><ShieldCheck size={14}/>{booking.holdStatus === "authorized" ? t.hold : booking.holdStatus === "deposit_selected" ? t.deposit : booking.holdStatus === "release_pending" ? t.releasePending : t.cash}</strong>{booking.holdAmount > 0 && <small>{money(booking.holdAmount)} · {booking.paymentIntentId ? "Stripe" : "Interac"}</small>}</div></div>
+          {(booking.shoppingList || booking.budget > 0) && <div className="dispatch-shopping"><div><ShoppingBasket size={15}/><strong>{t.shopping}</strong></div><p>{booking.shoppingList || t.noShoppingList}</p>{booking.budget > 0 && <small>{t.budget}: {money(booking.budget)}</small>}</div>}
+          <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div><div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>
+          {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
+          <div className="dispatch-actions">{booking.status === "pending" && <button className="button-primary" onClick={() => updateStatus(booking, "confirmed")}><Check size={15}/>{t.confirm}</button>}{booking.status === "confirmed" && <button className="button-primary" onClick={() => updateStatus(booking, "in_progress")}><Navigation size={15}/>{t.start}</button>}{booking.status === "in_progress" && <button className="button-primary" onClick={() => updateStatus(booking, "completed")}><Check size={15}/>{t.complete}</button>}{booking.status === "completed" && <span className="dispatch-completed"><Check size={15}/>{booking.holdStatus === "release_pending" ? t.releasePending : t.completed}</span>}</div>
+        </article>)}
+      </div>
+      <p className="dispatch-footnote"><ShieldCheck size={14}/>{t.collectionNote}</p>
+    </section>
+  </section>
+}

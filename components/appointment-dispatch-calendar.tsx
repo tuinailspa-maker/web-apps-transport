@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Users } from "lucide-react"
+import { ArrowLeft, ArrowRight, CalendarDays, Clock3, GripVertical, Users } from "lucide-react"
 import { updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
@@ -10,9 +10,9 @@ type ScheduleSettings = { staffByDate: Record<string, DayStaff>; evening: boolea
 type Props = { language: Language; bookings: StoredBooking[]; onBookingsChange: (bookings: StoredBooking[]) => void; onStatusChange: (booking: StoredBooking, status: DispatchStatus) => void; actionError: string | null }
 
 const COPY = {
-  EN: { title: "Appointments", subtitle: "Driver and assistant coverage by day", day: "Day", week: "Week", all: "All", primary: "Driver", assistant: "Assistant", unassigned: "Unassigned", driverName: "Driver name", assistantName: "Assistant name", withAssistant: "Assistant on duty", noAppointments: "No appointments", pending: "Pending", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", conflict: "Time conflict", capacity: "Slot full", conflictDetail: "Driver-only day: another order is already scheduled in this hour.", capacityDetail: "Up to four shopper orders can share this hour with an assistant.", customer: "Customer", service: "Service", prev: "Previous week", next: "Next week", today: "Today", extend: "Show afternoon & evening", collapse: "Show morning only", morning: "Morning · 12 AM–12 PM", afternoon: "Afternoon & evening · 1–11 PM", route: "Route", noDriver: "Set a driver", shopper: "Personal shopper", cargo: "Cargo", noSlot: "No appointments in this hour", assignment: "Assigned to", dateFormat: "en-CA" },
-  FR: { title: "Rendez-vous", subtitle: "Chauffeur et adjoint par journée", day: "Jour", week: "Semaine", all: "Tous", primary: "Chauffeur", assistant: "Adjoint", unassigned: "Sans attribution", driverName: "Nom du chauffeur", assistantName: "Nom de l’adjoint", withAssistant: "Adjoint de service", noAppointments: "Aucun rendez-vous", pending: "En attente", assigned: "Attribué", confirmed: "Attribué", in_progress: "En cours", completed: "Terminé", status: "État de la réservation", conflict: "Conflit d’horaire", capacity: "Créneau complet", conflictDetail: "Sans adjoint, une autre course est déjà prévue à cette heure.", capacityDetail: "Jusqu’à quatre achats personnels peuvent partager cette heure avec un adjoint.", customer: "Client", service: "Service", prev: "Semaine précédente", next: "Semaine suivante", today: "Aujourd’hui", extend: "Afficher l’après-midi et le soir", collapse: "Afficher le matin seulement", morning: "Matin · 0 h–12 h", afternoon: "Après-midi et soir · 13 h–23 h", route: "Itinéraire", noDriver: "Choisir un chauffeur", shopper: "Achats personnels", cargo: "Cargo", noSlot: "Aucun rendez-vous à cette heure", assignment: "Attribué à", dateFormat: "fr-CA" },
-  VI: { title: "Lịch hẹn", subtitle: "Phân ca tài xế và trợ lý theo ngày", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế", assistant: "Trợ lý", unassigned: "Chưa gán", driverName: "Tên tài xế", assistantName: "Tên trợ lý", withAssistant: "Có trợ lý trực", noAppointments: "Không có lịch hẹn", pending: "Chờ xử lý", assigned: "Đã phân công", confirmed: "Đã phân công", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", conflict: "Trùng khung giờ", capacity: "Khung giờ đã đầy", conflictDetail: "Ngày chỉ có tài xế: đã có đơn khác trong cùng giờ.", capacityDetail: "Ngày có trợ lý nhận tối đa bốn đơn mua hộ cùng khung giờ.", customer: "Khách hàng", service: "Dịch vụ", prev: "Tuần trước", next: "Tuần sau", today: "Hôm nay", extend: "Mở rộng chiều và tối", collapse: "Chỉ hiển thị buổi sáng", morning: "Buổi sáng · 12 giờ đêm–12 giờ trưa", afternoon: "Chiều và tối · 1–11 giờ", route: "Lộ trình", noDriver: "Chọn tài xế", shopper: "Mua sắm hộ", cargo: "Chuyển hàng", assignment: "Người phụ trách", noSlot: "Không có lịch trong giờ này", dateFormat: "vi-VN" },
+  EN: { title: "Appointments", subtitle: "Driver and assistant coverage by day", day: "Day", week: "Week", all: "All", primary: "Driver", assistant: "Assistant", unassigned: "Unassigned", driverName: "Driver name", assistantName: "Assistant name", withAssistant: "Assistant on duty", noAppointments: "No appointments", pending: "Pending", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", conflict: "Time conflict", capacity: "Slot full", conflictDetail: "Driver-only day: another order is already scheduled in this hour.", capacityDetail: "Up to four shopper orders can share this hour with an assistant.", customer: "Customer", service: "Service", prev: "Previous week", next: "Next week", today: "Today", extend: "Show afternoon & evening", collapse: "Show morning only", morning: "Morning · 12 AM–12 PM", afternoon: "Afternoon & evening · 1–11 PM", route: "Route", noDriver: "Set a driver", shopper: "Personal shopper", cargo: "Cargo", noSlot: "No appointments in this hour", assignment: "Assigned to", move: "Move", drag: "Drag to reschedule", cancelMove: "Cancel move", selectMove: "Select an appointment, then choose a destination time.", moved: "Appointment moved.", moveConflict: "This time is already occupied on a driver-only day.", moveCapacity: "An assistant day can group up to four shopper bookings per hour.", dateFormat: "en-CA" },
+  FR: { title: "Rendez-vous", subtitle: "Chauffeur et adjoint par journée", day: "Jour", week: "Semaine", all: "Tous", primary: "Chauffeur", assistant: "Adjoint", unassigned: "Sans attribution", driverName: "Nom du chauffeur", assistantName: "Nom de l’adjoint", withAssistant: "Adjoint de service", noAppointments: "Aucun rendez-vous", pending: "En attente", assigned: "Attribué", confirmed: "Attribué", in_progress: "En cours", completed: "Terminé", status: "État de la réservation", conflict: "Conflit d’horaire", capacity: "Créneau complet", conflictDetail: "Sans adjoint, une autre course est déjà prévue à cette heure.", capacityDetail: "Jusqu’à quatre achats personnels peuvent partager cette heure avec un adjoint.", customer: "Client", service: "Service", prev: "Semaine précédente", next: "Semaine suivante", today: "Aujourd’hui", extend: "Afficher l’après-midi et le soir", collapse: "Afficher le matin seulement", morning: "Matin · 0 h–12 h", afternoon: "Après-midi et soir · 13 h–23 h", route: "Itinéraire", noDriver: "Choisir un chauffeur", shopper: "Achats personnels", cargo: "Cargo", noSlot: "Aucun rendez-vous à cette heure", assignment: "Attribué à", move: "Déplacer", drag: "Glisser pour déplacer", cancelMove: "Annuler le déplacement", selectMove: "Sélectionnez un rendez-vous, puis une heure de destination.", moved: "Rendez-vous déplacé.", moveConflict: "Ce créneau est déjà occupé lors d’une journée sans adjoint.", moveCapacity: "Avec un adjoint, jusqu’à quatre achats personnels peuvent partager l’heure.", dateFormat: "fr-CA" },
+  VI: { title: "Lịch hẹn", subtitle: "Phân ca tài xế và trợ lý theo ngày", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế", assistant: "Trợ lý", unassigned: "Chưa gán", driverName: "Tên tài xế", assistantName: "Tên trợ lý", withAssistant: "Có trợ lý trực", noAppointments: "Không có lịch hẹn", pending: "Chờ xử lý", assigned: "Đã phân công", confirmed: "Đã phân công", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", conflict: "Trùng khung giờ", capacity: "Khung giờ đã đầy", conflictDetail: "Ngày chỉ có tài xế: đã có đơn khác trong cùng giờ.", capacityDetail: "Ngày có trợ lý nhận tối đa bốn đơn mua hộ cùng khung giờ.", customer: "Khách hàng", service: "Dịch vụ", prev: "Tuần trước", next: "Tuần sau", today: "Hôm nay", extend: "Mở rộng chiều và tối", collapse: "Chỉ hiển thị buổi sáng", morning: "Buổi sáng · 12 giờ đêm–12 giờ trưa", afternoon: "Chiều và tối · 1–11 giờ", route: "Lộ trình", noDriver: "Chọn tài xế", shopper: "Mua sắm hộ", cargo: "Chuyển hàng", noSlot: "Không có lịch trong giờ này", assignment: "Người phụ trách", move: "Dời lịch", drag: "Kéo để dời lịch", cancelMove: "Hủy dời lịch", selectMove: "Chọn lịch hẹn, sau đó chọn ngày giờ muốn chuyển đến.", moved: "Đã dời lịch hẹn.", moveConflict: "Khung giờ này đã có đơn trong ngày chỉ có tài xế.", moveCapacity: "Ngày có trợ lý có thể gom tối đa bốn đơn mua hộ mỗi giờ.", dateFormat: "vi-VN" },
 } satisfies Record<Language, Record<string, string>>
 
 const SETTINGS_KEY = "youber-dispatch-calendar-v2"
@@ -33,6 +33,11 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, evening: false })
   const [view, setView] = useState<"day" | "week">("week")
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null)
+  const [moveMode, setMoveMode] = useState(false)
+  const [draggedBookingId, setDraggedBookingId] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [moveMessage, setMoveMessage] = useState<{ text: string; error: boolean } | null>(null)
 
   useEffect(() => {
     try {
@@ -86,6 +91,35 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     }
     return items.length > 1 ? { title: t.conflict, detail: t.conflictDetail } : null
   }
+  const moveBookingToSlot = (bookingId: string, date: string, hour: number) => {
+    const booking = bookings.find(item => item.id === bookingId)
+    if (!booking) return
+    const targetItems = activeBookings.filter(item => item.id !== bookingId && item.date === date && Number(item.time.split(":")[0]) === hour)
+    const crew = staffFor(date)
+    if (targetItems.length) {
+      const canGroupShoppers = crew.hasAssistant && booking.service === "shop" && targetItems.every(item => item.service === "shop")
+      if (!canGroupShoppers) {
+        setMoveMessage({ text: t.moveConflict, error: true })
+        return
+      }
+      if (targetItems.length >= 4) {
+        setMoveMessage({ text: t.moveCapacity, error: true })
+        return
+      }
+    }
+    const minutes = booking.time.split(":")[1] ?? "00"
+    onBookingsChange(updateBooking(bookingId, { date, time: `${String(hour).padStart(2, "0")}:${minutes}` }))
+    setSelectedBookingId(null)
+    setMoveMode(false)
+    setMoveMessage({ text: t.moved, error: false })
+  }
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>, date: string, hour: number) => {
+    event.preventDefault()
+    const bookingId = event.dataTransfer.getData("text/booking-id") || event.dataTransfer.getData("text/plain") || draggedBookingId
+    if (bookingId) moveBookingToSlot(bookingId, date, hour)
+    setDropTarget(null)
+    setDraggedBookingId(null)
+  }
 
   return <section className="appointment-calendar square-calendar" aria-labelledby="appointment-calendar-title">
     <div className="square-calendar-heading">
@@ -95,8 +129,13 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     </div>
     <div className="square-calendar-toolbar">
       <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
-      <button className="calendar-hours-toggle" type="button" aria-expanded={settings.evening} onClick={() => saveSettings({ ...settings, evening: !settings.evening })}>{settings.evening ? t.collapse : t.extend}</button>
+      <div className="calendar-toolbar-actions">
+        {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
+        <button className="calendar-hours-toggle" type="button" aria-expanded={settings.evening} onClick={() => saveSettings({ ...settings, evening: !settings.evening })}>{settings.evening ? t.collapse : t.extend}</button>
+      </div>
     </div>
+    {moveMode && <p className="calendar-move-hint" role="status">{t.selectMove}</p>}
+    {moveMessage && <p className={moveMessage.error ? "form-error" : "calendar-move-success"} role={moveMessage.error ? "alert" : "status"}>{moveMessage.text}</p>}
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
     <div className="calendar-scroll" role="region" aria-label={t.title} tabIndex={0}>
       <div className={`calendar-grid${view === "day" ? " is-day-view" : ""}`} style={{ "--calendar-columns": dates.length } as React.CSSProperties}>
@@ -117,11 +156,19 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
             const key = dateKey(date)
             const items = activeBookings.filter(booking => booking.date === key && Number(booking.time.split(":")[0]) === hour).sort((a, b) => a.time.localeCompare(b.time))
             const warning = slotWarning(key, hour, items)
-            return <div className={`calendar-slot${warning ? " has-slot-warning" : ""}`} key={`${key}-${hour}`}>
+            const slotKey = `${key}-${hour}`
+            return <div className={`calendar-slot${warning ? " has-slot-warning" : ""}${dropTarget === slotKey ? " is-drop-target" : ""}${selectedBookingId && selectedBookingId !== items[0]?.id ? " can-receive-drop" : ""}`} key={slotKey}
+              onDragOver={event => { event.preventDefault(); setDropTarget(slotKey) }}
+              onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null) }}
+              onDrop={event => handleDrop(event, key, hour)}
+              onClick={event => { if (moveMode && selectedBookingId && !(event.target as HTMLElement).closest(".calendar-appointment")) moveBookingToSlot(selectedBookingId, key, hour) }}>
               {items.length === 0 ? <span className="calendar-slot-empty" aria-label={t.noSlot}>·</span> : <>
                 {warning && <div className="calendar-slot-warning" role="status"><strong>{warning.title}</strong><span>{warning.detail}</span></div>}
-                {items.map(booking => <article className={`calendar-appointment${booking.service === "shop" ? " is-shopper" : ""}`} key={booking.id}>
-                  <div className="calendar-appointment-top"><strong>{booking.time}</strong><span className={`calendar-status status-${getDispatchStatus(booking)}`}>{t[getDispatchStatus(booking)]}</span></div>
+                {items.map(booking => <article className={`calendar-appointment${booking.service === "shop" ? " is-shopper" : ""}${selectedBookingId === booking.id ? " is-selected" : ""}`} key={booking.id} draggable
+                  onClick={event => { event.stopPropagation(); if (moveMode && selectedBookingId && selectedBookingId !== booking.id) moveBookingToSlot(selectedBookingId, key, hour); else { setSelectedBookingId(booking.id); setMoveMessage(null) } }}
+                  onDragStart={event => { event.dataTransfer.setData("text/booking-id", booking.id); event.dataTransfer.setData("text/plain", booking.id); event.dataTransfer.effectAllowed = "move"; setDraggedBookingId(booking.id); setSelectedBookingId(booking.id); setMoveMessage(null) }}
+                  onDragEnd={() => { setDraggedBookingId(null); setDropTarget(null) }}>
+                  <div className="calendar-appointment-top"><span className="calendar-appointment-time"><GripVertical className="calendar-drag-handle" aria-label={t.drag}/><strong>{booking.time}</strong></span><span className={`calendar-status status-${getDispatchStatus(booking)}`}>{t[getDispatchStatus(booking)]}</span></div>
                   <strong className="calendar-customer">{booking.customerName || "—"}</strong>
                   <span className="calendar-service">{booking.requestType || (booking.service === "shop" ? t.shopper : t.cargo)}</span>
                   <label className="calendar-assignee"><span className="sr-only">{t.assignment}</span><select aria-label={`${t.assignment}: ${booking.customerName || booking.id}`} value={booking.assignedDriver ?? "unassigned"} onChange={event => assignDriver(booking, event.target.value)}><option value="unassigned">{t.unassigned}</option><option value="primary">{staffFor(key).driver || t.primary}</option>{staffFor(key).hasAssistant && <option value="assistant">{staffFor(key).assistant || t.assistant}</option>}</select></label>

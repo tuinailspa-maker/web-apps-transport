@@ -15,9 +15,9 @@ type Props = {
 }
 
 const labels = {
-  EN: { title: "Item Advance Receipt", id: "Booking ID", issued: "Receipt time", scheduled: "Pickup", estimated: "Estimated item budget", received: "Upfront item budget received", receivedYes: "Received", receivedNo: "Not received", reference: "Payment reference / note", noReference: "No reference added", actual: "Actual item total", pending: "Pending receipt", difference: "Item difference", service: "Service fee after tax & tip", discount: "Beta promo discount (BETA15)", final: "Final delivery bill", copy: "Copy receipt", copied: "Copied", print: "Print / Save PDF", email: "Send by email", subject: "Item advance receipt" },
-  FR: { title: "Reçu d’avance pour les achats", id: "Nº de réservation", issued: "Date du reçu", scheduled: "Prise en charge", estimated: "Budget estimé des articles", received: "Budget des articles reçu à l’avance", receivedYes: "Reçu", receivedNo: "Non reçu", reference: "Référence de paiement / note", noReference: "Aucune référence ajoutée", actual: "Total réel des articles", pending: "Reçu en attente", difference: "Différence des achats", service: "Frais de service, taxes et pourboire", discount: "Rabais bêta (BETA15)", final: "Facture finale à la livraison", copy: "Copier le reçu", copied: "Copié", print: "Imprimer / enregistrer PDF", email: "Envoyer par courriel", subject: "Reçu d’avance pour les achats" },
-  VI: { title: "Biên nhận tạm ứng tiền hàng", id: "Mã đặt lịch", issued: "Thời gian lập biên nhận", scheduled: "Thời gian đón", estimated: "Khoản tạm ứng dự kiến", received: "Tiền hàng đã nhận trước", receivedYes: "Đã nhận", receivedNo: "Chưa nhận", reference: "Mã tham chiếu / ghi chú thanh toán", noReference: "Chưa có ghi chú tham chiếu", actual: "Tiền hàng thực tế", pending: "Chưa có hóa đơn", difference: "Chênh lệch tiền hàng", service: "Phí dịch vụ sau thuế và tiền boa", discount: "Giảm giá beta (BETA15)", final: "Tổng bill cuối cùng khi giao hàng", copy: "Sao chép biên nhận", copied: "Đã sao chép", print: "In / Lưu PDF", email: "Gửi qua email", subject: "Biên nhận tạm ứng tiền hàng" },
+  EN: { title: "Item Advance Receipt", id: "Booking ID", issued: "Receipt time", scheduled: "Pickup", estimated: "Estimated item budget", received: "Upfront item budget received", receivedYes: "Received", receivedNo: "Not received", reference: "Payment reference / note", noReference: "No reference added", actual: "Actual item total", pending: "Pending receipt", difference: "Item difference", service: "Service fee after tax & tip", discount: "Beta promo discount (BETA15)", driverPromoDiscount: "Driver promo discount", final: "Final delivery bill", copy: "Copy receipt", copied: "Copied", print: "Print / Save PDF", email: "Send by email", subject: "Item advance receipt" },
+  FR: { title: "Reçu d’avance pour les achats", id: "Nº de réservation", issued: "Date du reçu", scheduled: "Prise en charge", estimated: "Budget estimé des articles", received: "Budget des articles reçu à l’avance", receivedYes: "Reçu", receivedNo: "Non reçu", reference: "Référence de paiement / note", noReference: "Aucune référence ajoutée", actual: "Total réel des articles", pending: "Reçu en attente", difference: "Différence des achats", service: "Frais de service, taxes et pourboire", discount: "Rabais bêta (BETA15)", driverPromoDiscount: "Rabais appliqué par le chauffeur", final: "Facture finale à la livraison", copy: "Copier le reçu", copied: "Copié", print: "Imprimer / enregistrer PDF", email: "Envoyer par courriel", subject: "Reçu d’avance pour les achats" },
+  VI: { title: "Biên nhận tạm ứng tiền hàng", id: "Mã đặt lịch", issued: "Thời gian lập biên nhận", scheduled: "Thời gian đón", estimated: "Khoản tạm ứng dự kiến", received: "Tiền hàng đã nhận trước", receivedYes: "Đã nhận", receivedNo: "Chưa nhận", reference: "Mã tham chiếu / ghi chú thanh toán", noReference: "Chưa có ghi chú tham chiếu", actual: "Tiền hàng thực tế", pending: "Chưa có hóa đơn", difference: "Chênh lệch tiền hàng", service: "Phí dịch vụ sau thuế và tiền boa", discount: "Giảm giá beta (BETA15)", driverPromoDiscount: "Ưu đãi tài xế áp dụng", final: "Tổng bill cuối cùng khi giao hàng", copy: "Sao chép biên nhận", copied: "Đã sao chép", print: "In / Lưu PDF", email: "Gửi qua email", subject: "Biên nhận tạm ứng tiền hàng" },
 } satisfies Record<SettlementLanguage, Record<string, string>>
 
 export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItemTotal, finalDeliveryBill, itemVariance }: Props) {
@@ -39,7 +39,8 @@ export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItem
     `${t.received}: ${amount(upfront)} (${booking.upfrontItemBudgetConfirmed ? t.receivedYes : t.receivedNo})`,
     `${t.reference}: ${reference}`,
     `${t.actual}: ${actualItemTotal === undefined ? t.pending : amount(actualItemTotal)}`,
-    ...(booking.promoDiscount ? [`${t.discount}: −${amount(booking.promoDiscount)}`] : []),
+      ...(booking.promoDiscount ? [`${t.discount}: −${amount(booking.promoDiscount)}`] : []),
+      ...(booking.driverPromoDiscount ? [`${t.driverPromoDiscount}: −${amount(booking.driverPromoDiscount)}`] : []),
     `${t.service}: ${amount(serviceTotal)}`,
     `${t.difference}: ${varianceLabel}`,
     `${t.final}: ${amount(finalDeliveryBill)}`,
@@ -77,6 +78,7 @@ export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItem
       <div><span>{t.reference}</span><strong>{reference}</strong></div>
       <div><span>{t.actual}</span><strong>{actualItemTotal === undefined ? t.pending : amount(actualItemTotal)}</strong></div>
       {booking.promoDiscount ? <div><span>{t.discount}</span><strong>−{amount(booking.promoDiscount)}</strong></div> : null}
+      {booking.driverPromoDiscount ? <div><span>{t.driverPromoDiscount}</span><strong>−{amount(booking.driverPromoDiscount)}</strong></div> : null}
       <div><span>{t.service}</span><strong>{amount(serviceTotal)}</strong></div>
       <div><span>{t.difference}</span><strong>{varianceLabel}</strong></div>
       <div className="item-receipt-final"><span>{t.final}</span><strong>{amount(finalDeliveryBill)}</strong></div>

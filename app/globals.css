@@ -499,6 +499,21 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-financials strong { color: #172b34; font-size: 12px; }
   .dispatch-settlement { display: grid; gap: 12px; margin-top: 15px; padding: 15px; background: #ffffff; border: 1px solid #dce4e3; border-radius: 10px; }
   .dispatch-settlement h3 { margin: 0; color: #172b34; font-size: 13px; }
+  .driver-promo-control { display: grid; gap: 10px; margin-top: 15px; padding: 15px; background: #f2f5f3; border: 1px solid #77858a; border-radius: 10px; }
+  .driver-promo-heading { display: flex; align-items: center; gap: 8px; color: #007e6b; }
+  .driver-promo-heading h3 { margin: 0; color: #172b34; font-size: 13px; }
+  .driver-promo-control > p { margin: -4px 0 0; color: #52666b; font-size: 11px; line-height: 1.5; }
+  .driver-promo-presets { display: flex; flex-wrap: wrap; gap: 7px; }
+  .driver-promo-presets button { min-height: 34px; padding: 6px 10px; color: #172b34; background: #ffffff; border: 1px solid #77858a; border-radius: 7px; font-size: 11px; font-weight: 650; }
+  .driver-promo-presets button:hover { color: #007e6b; border-color: #00a88f; }
+  .driver-promo-custom { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(150px, 1fr) auto; align-items: end; gap: 9px; }
+  .driver-promo-custom label { display: grid; gap: 5px; color: #52666b; font-size: 10px; font-weight: 650; }
+  .driver-promo-custom select, .driver-promo-custom label > span { min-height: 37px; padding: 7px 9px; color: #172b34; background: #ffffff; border: 1px solid #77858a; border-radius: 7px; }
+  .driver-promo-custom label > span { display: flex; align-items: center; gap: 6px; }
+  .driver-promo-custom input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #172b34; text-align: right; }
+  .driver-promo-custom .button-secondary { min-height: 37px; margin: 0; white-space: nowrap; }
+  .driver-promo-active { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 9px; border-top: 1px solid #dce4e3; color: #007e6b; font-size: 11px; }
+  .driver-promo-active button { border: 0; background: transparent; color: #52666b; text-decoration: underline; font-size: 11px; }
   .settlement-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .settlement-fields label { display: grid; gap: 5px; color: #52666b; font-size: 11px; font-weight: 650; }
   .settlement-fields input, .settlement-fields textarea { width: 100%; min-width: 0; padding: 9px 10px; color: #172b34; background: #ffffff; border: 1px solid #cbd6d5; border-radius: 7px; }
@@ -547,6 +562,8 @@ main { max-width: none; margin: 0; padding: 0; }
   .dispatch-heading { align-items: flex-start; flex-direction: column; }
   .dispatch-status-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dispatch-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .driver-promo-custom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .driver-promo-custom .button-secondary { grid-column: 1 / -1; }
   .dispatch-card { padding: 15px; }
 }
 @media (max-width: 440px) {

@@ -3,6 +3,7 @@ import type { DriverPromotion } from "@/lib/booking-pricing"
 export type BookingStatus = "pending" | "confirmed" | "in_progress" | "completed" | "cancelled"
 export type GuaranteeType = "cash" | "hold" | "interac"
 export type HoldStatus = "none" | "authorized" | "deposit_selected" | "release_pending" | "released" | "captured" | "test_skipped"
+export type DispatchStatus = "pending" | "assigned" | "in_progress" | "completed"
 
 export type StoredBooking = {
   id: string
@@ -40,6 +41,9 @@ export type StoredBooking = {
   holdAmount: number
   paymentIntentId?: string
   driverNote?: string
+  assignedDriver?: "primary" | "assistant" | null
+  assistantSupport?: boolean
+  dispatchStatus?: DispatchStatus
 }
 
 const STORAGE_KEY = "youber-bookings-v1"

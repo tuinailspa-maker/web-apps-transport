@@ -6,6 +6,7 @@ import { calculateDriverPromotionDiscount, roundCurrency, type DriverPromotion }
 import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney, settlementLabels } from "@/lib/personal-shopper-settlement"
 import { ItemAdvanceReceipt } from "@/components/item-advance-receipt"
+import { AppointmentDispatchCalendar } from "@/components/appointment-dispatch-calendar"
 
 type Language = "EN" | "FR" | "VI"
 type Props = { language: Language; onLanguageChange: (language: Language) => void; onBack: () => void; fuelPrice: number; onFuelPriceChange: (value: number) => void; onFuelPriceReset: () => void }
@@ -83,7 +84,8 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, fuelPri
 
   const updateStatus = (booking: StoredBooking, status: BookingStatus) => {
     setActionError(null)
-    setBookings(updateBooking(booking.id, { status }))
+    const dispatchStatus = status === "confirmed" ? "assigned" : status === "in_progress" ? "in_progress" : status === "completed" ? "completed" : "pending"
+    setBookings(updateBooking(booking.id, { status, dispatchStatus }))
   }
 
   const applyDriverPromotion = (booking: StoredBooking, promotion?: DriverPromotion) => {
@@ -155,7 +157,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, fuelPri
         }
       }
 
-      setBookings(updateBooking(booking.id, { status: finalStatus, holdStatus, driverNote }))
+      setBookings(updateBooking(booking.id, { status: finalStatus, dispatchStatus: finalStatus === "completed" ? "completed" : booking.dispatchStatus, holdStatus, driverNote }))
     } catch {
       setActionError(t.actionFailed)
       setActionErrorBookingId(booking.id)
@@ -176,6 +178,19 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, fuelPri
     {unlocked ? <section className="dispatch-content">
       <div className="dispatch-heading"><div><span className="section-kicker">{t.vehicle}</span><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="dispatch-vehicle"><CarFront size={19}/><span>2026 Kia Carnival Hybrid</span></div></div>
       <div className="fuel-price-field"><span className="fuel-copy"><label htmlFor="dispatch-fuel-price"><strong>{t.fuelPrice}</strong></label><small>{t.fuelModel}</small></span><div className="fuel-price-tools"><div className="fuel-adjust-buttons"><button type="button" aria-label={t.fuelDown} onClick={() => onFuelPriceChange(Math.max(0, Math.round((fuelPrice - 0.05) * 100) / 100))}>−0.05</button><button type="button" aria-label={t.fuelUp} onClick={() => onFuelPriceChange(Math.min(5, Math.round((fuelPrice + 0.05) * 100) / 100))}>+0.05</button><button type="button" onClick={onFuelPriceReset}>{t.fuelReset}</button></div><span className="fuel-price-input"><input id="dispatch-fuel-price" type="number" min="0" max="5" step="0.01" value={fuelPrice.toFixed(2)} onChange={event => onFuelPriceChange(Math.min(5, Math.max(0, Number(event.target.value) || 0)))}/><span>CAD/L</span></span></div></div>
+      <AppointmentDispatchCalendar language={language} bookings={bookings} onBookingsChange={setBookings} actionError={actionError} onStatusChange={(booking, status) => {
+        if (status === "completed") {
+          if (booking.status !== "in_progress") return
+          if (booking.service === "shop" && booking.actualItemTotal === undefined) {
+            setActionError(settlement.actualRequired)
+            setActionErrorBookingId(booking.id)
+            return
+          }
+          void handleHoldAction(booking, "release", "completed")
+          return
+        }
+        if (status === "in_progress") updateStatus(booking, "in_progress")
+      }} />
       <div className="dispatch-status-tabs" role="tablist" aria-label={t.today}>{statusOrder.map(status => <button key={status} role="tab" aria-selected={activeStatus === status} className={activeStatus === status ? "active" : ""} onClick={() => setActiveStatus(status)}><span>{statusLabel(status)}</span><strong>{counts[status]}</strong></button>)}</div>
       <div className="dispatch-filters" role="group" aria-label={t.route}>{(["all", "local", "intercity"] as const).map(route => <button key={route} className={routeFilter === route ? "active" : ""} aria-pressed={routeFilter === route} onClick={() => setRouteFilter(route)}><Route size={14}/>{route === "all" ? t.all : route === "local" ? t.local : t.intercity}</button>)}</div>
       <div className="dispatch-list" aria-live="polite">

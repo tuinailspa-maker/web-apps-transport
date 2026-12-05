@@ -1,5 +1,10 @@
 export type BookingService = "cargo" | "shop"
 
+export type DriverPromotion =
+  | { kind: "percent"; value: number }
+  | { kind: "fixed"; value: number }
+  | { kind: "code"; code: "BETA15" }
+
 export type BookingPricingInput = {
   service: BookingService
   distanceKm: number
@@ -14,6 +19,14 @@ export type BookingPricingInput = {
 
 export const roundCurrency = (amount: number) =>
   Math.round((amount + Number.EPSILON) * 100) / 100
+
+export function calculateDriverPromotionDiscount(serviceSubtotal: number, promotion: DriverPromotion) {
+  const base = Number.isFinite(serviceSubtotal) ? Math.max(0, roundCurrency(serviceSubtotal)) : 0
+  const value = promotion.kind === "code" ? 15 : Number.isFinite(promotion.value) ? promotion.value : 0
+  const rate = promotion.kind === "percent" ? Math.min(100, Math.max(0, value)) : promotion.kind === "code" ? 15 : 0
+  const requested = promotion.kind === "fixed" ? Math.max(0, value) : base * rate / 100
+  return Math.min(base, roundCurrency(requested))
+}
 
 export function formatHoldCurrency(amount: number, language: "EN" | "FR" | "VI") {
   const locale = language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA"

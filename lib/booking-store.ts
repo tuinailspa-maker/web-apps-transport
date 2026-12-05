@@ -1,3 +1,5 @@
+import type { DriverPromotion } from "@/lib/booking-pricing"
+
 export type BookingStatus = "pending" | "confirmed" | "in_progress" | "completed" | "cancelled"
 export type GuaranteeType = "cash" | "hold" | "interac"
 export type HoldStatus = "none" | "authorized" | "deposit_selected" | "release_pending" | "released" | "captured" | "test_skipped"
@@ -20,6 +22,9 @@ export type StoredBooking = {
   subtotal: number
   promoCode?: string
   promoDiscount?: number
+  driverPromotion?: DriverPromotion
+  driverPromoDiscount?: number
+  preDriverPromoSubtotal?: number
   gst: number
   qst: number
   tipRate: number

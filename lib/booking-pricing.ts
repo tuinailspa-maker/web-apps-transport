@@ -9,6 +9,7 @@ export type BookingPricingInput = {
   budget: number
   tipRate: number
   isToronto: boolean
+  promoCode?: string
 }
 
 export const roundCurrency = (amount: number) =>
@@ -38,7 +39,8 @@ export function calculateBookingTotals(input: BookingPricingInput) {
   const fuelLiters = input.distanceKm * (input.isToronto ? 8 : 7.8) / 100
   const fuelCost = fuelLiters * input.fuelPrice
   const fee = calculateServiceFare(input.service, input)
-  const subtotal = roundCurrency(fee)
+  const promoDiscount = input.promoCode === "BETA15" ? roundCurrency(fee * 0.15) : 0
+  const subtotal = roundCurrency(fee - promoDiscount)
   const gstAmount = roundCurrency(subtotal * 0.05)
   const qstAmount = roundCurrency(subtotal * 0.09975)
   const tipAmount = roundCurrency(subtotal * input.tipRate / 100)
@@ -52,6 +54,7 @@ export function calculateBookingTotals(input: BookingPricingInput) {
     fuelLiters,
     fuelCost,
     subtotal,
+    promoDiscount,
     gstAmount,
     qstAmount,
     tipAmount,

@@ -177,6 +177,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, fuelPri
               <label>{settlement.receiptNote}<textarea value={booking.receiptNote ?? ""} placeholder={settlement.receiptPlaceholder} onChange={event => updateShopperSettlement(booking, { receiptNote: event.target.value })}/></label>
             </div>
             <div className="settlement-summary">
+              {booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{formatSettlementMoney(booking.promoDiscount, language)}</strong></div> : null}
               <div><span>{settlement.serviceAfterTax}</span><strong>{formatSettlementMoney(serviceTotal, language)}</strong></div>
               <div><span>{settlement.upfrontReceived}</span><strong>{formatSettlementMoney(upfrontReceived, language)}</strong></div>
               <div><span>{settlement.actualInvoice}</span><strong>{formatSettlementMoney(actualItemTotal, language)}</strong></div>
@@ -185,7 +186,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, fuelPri
             </div>
             {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}
             <ItemAdvanceReceipt booking={booking} language={language} actualItemTotal={hasActualItemTotal ? actualItemTotal : undefined} serviceTotal={serviceTotal} itemVariance={itemVariance} finalDeliveryBill={finalDeliveryBill} />
-          </section> : <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div><div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>}
+          </section> : <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div>{booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{money(booking.promoDiscount)}</strong></div> : null}<div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>}
           {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
           {booking.status === "in_progress" && booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="status">{settlement.actualRequired}</p>}
           {actionError && actionErrorBookingId === booking.id && <p className="form-error" role="alert">{actionError}</p>}

@@ -5,113 +5,135 @@ import { ArrowLeft, ArrowRight, CalendarDays, Clock3, Users } from "lucide-react
 import { updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
-type Crew = { primary: string; assistant: string }
+type DayStaff = { driver: string; assistant: string; hasAssistant: boolean }
+type ScheduleSettings = { staffByDate: Record<string, DayStaff>; evening: boolean }
 type Props = { language: Language; bookings: StoredBooking[]; onBookingsChange: (bookings: StoredBooking[]) => void; onStatusChange: (booking: StoredBooking, status: DispatchStatus) => void; actionError: string | null }
-type Assignment = "all" | "primary" | "assistant"
 
 const COPY = {
-  EN: { title: "Appointments", subtitle: "One primary driver · one assistant / backup", day: "Day", week: "Week", all: "All", primary: "Primary driver", assistant: "Assistant", unassigned: "Unassigned", primaryName: "Primary driver name", assistantName: "Assistant / backup name", assisted: "Assistant joining this job", noAppointments: "No appointments in this view", selectDriver: "Assign team member", pending: "Pending assignment", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", close: "Schedule conflict", soon: "Tight turnaround", available: "No schedule conflicts", conflictDetail: "This team member has an overlapping appointment.", soonDetail: "Less than 60 minutes between appointments.", customer: "Customer", service: "Service", prev: "Previous date range", next: "Next date range", today: "Today", assistNote: "Assistant support is shared; it does not create another appointment." },
-  FR: { title: "Rendez-vous", subtitle: "Un chauffeur principal · un adjoint / remplaçant", day: "Jour", week: "Semaine", all: "Tous", primary: "Chauffeur principal", assistant: "Adjoint", unassigned: "Sans attribution", primaryName: "Nom du chauffeur principal", assistantName: "Nom de l’adjoint / remplaçant", assisted: "L’adjoint accompagne cette course", noAppointments: "Aucun rendez-vous dans cette vue", selectDriver: "Attribuer à un membre", pending: "À attribuer", assigned: "Attribué", confirmed: "Attribué", in_progress: "En cours", completed: "Terminé", status: "État de la réservation", close: "Conflit d’horaire", soon: "Délai serré", available: "Aucun conflit d’horaire", conflictDetail: "Ce membre a un rendez-vous qui chevauche celui-ci.", soonDetail: "Moins de 60 minutes entre les rendez-vous.", customer: "Client", service: "Service", prev: "Période précédente", next: "Période suivante", today: "Aujourd’hui", assistNote: "L’adjoint accompagne cette course; aucun autre rendez-vous n’est créé." },
-  VI: { title: "Lịch hẹn", subtitle: "Một tài xế chính · một người phụ / dự phòng", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế chính", assistant: "Người phụ", unassigned: "Chờ phân công", primaryName: "Tên tài xế chính", assistantName: "Tên người phụ / dự phòng", assisted: "Người phụ cùng hỗ trợ đơn này", pending: "Chờ gán", assigned: "Đã gán", confirmed: "Đã gán", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", selectDriver: "Phân công nhân sự", close: "Trùng lịch", soon: "Sát giờ", available: "Không trùng lịch", conflictDetail: "Nhân sự này có lịch hẹn bị chồng giờ.", soonDetail: "Khoảng cách giữa hai lịch hẹn dưới 60 phút.", customer: "Khách hàng", service: "Dịch vụ", prev: "Khoảng thời gian trước", next: "Khoảng thời gian sau", today: "Hôm nay", assistNote: "Người phụ hỗ trợ cùng, không tạo thêm lịch hẹn riêng.", noAppointments: "Không có lịch hẹn trong khoảng này" },
+  EN: { title: "Appointments", subtitle: "Driver and assistant coverage by day", day: "Day", week: "Week", all: "All", primary: "Driver", assistant: "Assistant", unassigned: "Unassigned", driverName: "Driver name", assistantName: "Assistant name", withAssistant: "Assistant on duty", noAppointments: "No appointments", pending: "Pending", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", conflict: "Time conflict", capacity: "Slot full", conflictDetail: "Driver-only day: another order is already scheduled in this hour.", capacityDetail: "Up to four shopper orders can share this hour with an assistant.", customer: "Customer", service: "Service", prev: "Previous week", next: "Next week", today: "Today", extend: "Show afternoon & evening", collapse: "Show morning only", morning: "Morning · 12 AM–12 PM", afternoon: "Afternoon & evening · 1–11 PM", route: "Route", noDriver: "Set a driver", shopper: "Personal shopper", cargo: "Cargo", noSlot: "No appointments in this hour", assignment: "Assigned to", dateFormat: "en-CA" },
+  FR: { title: "Rendez-vous", subtitle: "Chauffeur et adjoint par journée", day: "Jour", week: "Semaine", all: "Tous", primary: "Chauffeur", assistant: "Adjoint", unassigned: "Sans attribution", driverName: "Nom du chauffeur", assistantName: "Nom de l’adjoint", withAssistant: "Adjoint de service", noAppointments: "Aucun rendez-vous", pending: "En attente", assigned: "Attribué", confirmed: "Attribué", in_progress: "En cours", completed: "Terminé", status: "État de la réservation", conflict: "Conflit d’horaire", capacity: "Créneau complet", conflictDetail: "Sans adjoint, une autre course est déjà prévue à cette heure.", capacityDetail: "Jusqu’à quatre achats personnels peuvent partager cette heure avec un adjoint.", customer: "Client", service: "Service", prev: "Semaine précédente", next: "Semaine suivante", today: "Aujourd’hui", extend: "Afficher l’après-midi et le soir", collapse: "Afficher le matin seulement", morning: "Matin · 0 h–12 h", afternoon: "Après-midi et soir · 13 h–23 h", route: "Itinéraire", noDriver: "Choisir un chauffeur", shopper: "Achats personnels", cargo: "Cargo", noSlot: "Aucun rendez-vous à cette heure", assignment: "Attribué à", dateFormat: "fr-CA" },
+  VI: { title: "Lịch hẹn", subtitle: "Phân ca tài xế và trợ lý theo ngày", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế", assistant: "Trợ lý", unassigned: "Chưa gán", driverName: "Tên tài xế", assistantName: "Tên trợ lý", withAssistant: "Có trợ lý trực", noAppointments: "Không có lịch hẹn", pending: "Chờ xử lý", assigned: "Đã phân công", confirmed: "Đã phân công", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", conflict: "Trùng khung giờ", capacity: "Khung giờ đã đầy", conflictDetail: "Ngày chỉ có tài xế: đã có đơn khác trong cùng giờ.", capacityDetail: "Ngày có trợ lý nhận tối đa bốn đơn mua hộ cùng khung giờ.", customer: "Khách hàng", service: "Dịch vụ", prev: "Tuần trước", next: "Tuần sau", today: "Hôm nay", extend: "Mở rộng chiều và tối", collapse: "Chỉ hiển thị buổi sáng", morning: "Buổi sáng · 12 giờ đêm–12 giờ trưa", afternoon: "Chiều và tối · 1–11 giờ", route: "Lộ trình", noDriver: "Chọn tài xế", shopper: "Mua sắm hộ", cargo: "Chuyển hàng", assignment: "Người phụ trách", noSlot: "Không có lịch trong giờ này", dateFormat: "vi-VN" },
 } satisfies Record<Language, Record<string, string>>
 
-const CREW_KEY = "youber-dispatch-crew-v1"
-const FALLBACK_CREW: Crew = { primary: "Primary Driver", assistant: "Assistant / Backup" }
+const SETTINGS_KEY = "youber-dispatch-calendar-v2"
 const STATUS_ORDER: DispatchStatus[] = ["pending", "assigned", "in_progress", "completed"]
-const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.dispatchStatus ?? (booking.status === "confirmed" ? "assigned" : booking.status === "cancelled" ? "pending" : booking.status)
+const DEFAULT_STAFF: DayStaff = { driver: "Primary Driver", assistant: "Assistant", hasAssistant: false }
 const parseDate = (value: string) => new Date(`${value}T00:00:00`)
 const addDays = (date: Date, amount: number) => { const next = new Date(date); next.setDate(next.getDate() + amount); return next }
 const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-const minutes = (time: string) => { const [hour, minute] = time.split(":").map(Number); return (hour || 0) * 60 + (minute || 0) }
-const duration = (booking: StoredBooking) => booking.service === "cargo" ? 90 : 60
+const hourLabel = (hour: number, language: Language) => {
+  if (language === "VI") return hour === 0 ? "12:00 AM" : hour < 12 ? `${hour}:00 AM` : hour === 12 ? "12:00 PM" : `${hour - 12}:00 PM`
+  const value = hour % 12 || 12
+  return `${value}:00 ${hour < 12 ? "AM" : "PM"}`
+}
+const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.dispatchStatus ?? (booking.status === "confirmed" ? "assigned" : booking.status === "cancelled" ? "pending" : booking.status)
 
 export function AppointmentDispatchCalendar({ language, bookings, onBookingsChange, onStatusChange, actionError }: Props) {
   const t = COPY[language]
-  const [crew, setCrew] = useState<Crew>(FALLBACK_CREW)
+  const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, evening: false })
   const [view, setView] = useState<"day" | "week">("week")
-  const [assignment, setAssignment] = useState<Assignment>("all")
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem(CREW_KEY)
-      if (stored) setCrew({ ...FALLBACK_CREW, ...JSON.parse(stored) })
-    } catch { setCrew(FALLBACK_CREW) }
+      const stored = window.localStorage.getItem(SETTINGS_KEY)
+      if (stored) setSettings({ staffByDate: {}, evening: false, ...JSON.parse(stored) })
+    } catch { setSettings({ staffByDate: {}, evening: false }) }
   }, [])
 
-  const saveCrew = (next: Crew) => {
-    setCrew(next)
-    window.localStorage.setItem(CREW_KEY, JSON.stringify(next))
+  const saveSettings = (next: ScheduleSettings) => {
+    setSettings(next)
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
   }
   const startDate = useMemo(() => parseDate(selectedDate), [selectedDate])
   const rangeStart = view === "week" ? addDays(startDate, -startDate.getDay()) : startDate
   const dates = Array.from({ length: view === "week" ? 7 : 1 }, (_, index) => addDays(rangeStart, index))
-  const visibleKeys = new Set(dates.map(dateKey))
-  const scheduled = bookings.filter(booking => visibleKeys.has(booking.date) && booking.status !== "cancelled" && (assignment === "all" || booking.assignedDriver === assignment || (assignment === "assistant" && booking.assistantSupport)))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-  const unassigned = bookings.filter(booking => visibleKeys.has(booking.date) && booking.status !== "cancelled" && !booking.assignedDriver)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))
-  const dateFormatter = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { weekday: "short", month: "short", day: "numeric" })
-  const rangeLabel = view === "day" ? new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(startDate) : `${dateFormatter.format(dates[0])} – ${dateFormatter.format(dates[6])}`
-
+  const weekdayFormatter = new Intl.DateTimeFormat(t.dateFormat, { weekday: "short" })
+  const dayNumberFormatter = new Intl.DateTimeFormat("en-CA", { day: "2-digit" })
+  const monthFormatter = new Intl.DateTimeFormat(t.dateFormat, { month: "long", year: "numeric" })
+  const hours = Array.from({ length: settings.evening ? 24 : 13 }, (_, index) => index)
+  const activeBookings = bookings.filter(booking => booking.status !== "cancelled")
+  const rangeTitle = monthFormatter.format(startDate)
   const moveRange = (amount: number) => setSelectedDate(dateKey(addDays(startDate, amount * (view === "week" ? 7 : 1))))
-  const changeDispatchStatus = (booking: StoredBooking, status: DispatchStatus) => {
-    if (status === "in_progress" && !booking.assignedDriver) return
-    if (status === "pending" || status === "assigned") {
-      const next = updateBooking(booking.id, { dispatchStatus: status, ...(status === "pending" ? { assignedDriver: null } : {}) })
-      onBookingsChange(next)
-      return
+  const staffFor = (key: string) => settings.staffByDate[key] ?? DEFAULT_STAFF
+  const updateStaff = (key: string, changes: Partial<DayStaff>) => {
+    saveSettings({ ...settings, staffByDate: { ...settings.staffByDate, [key]: { ...staffFor(key), ...changes } } })
+    if (changes.hasAssistant === false) {
+      let nextBookings = bookings
+      bookings.filter(booking => booking.date === key && booking.assignedDriver === "assistant").forEach(booking => {
+        nextBookings = updateBooking(booking.id, { assignedDriver: "primary", assistantSupport: false })
+      })
+      if (nextBookings !== bookings) onBookingsChange(nextBookings)
     }
-    onStatusChange(booking, status)
-  }
-  const assignDriver = (booking: StoredBooking, value: string) => {
-    const assignedDriver = value === "unassigned" ? null : value as "primary" | "assistant"
-    const next = updateBooking(booking.id, { assignedDriver, dispatchStatus: assignedDriver ? "assigned" : "pending" })
-    onBookingsChange(next)
   }
   const setAssistantSupport = (booking: StoredBooking, checked: boolean) => onBookingsChange(updateBooking(booking.id, { assistantSupport: checked }))
-  const scheduleWarning = (booking: StoredBooking) => {
-    if (!booking.assignedDriver) return null
-    const companions = bookings.filter(other => other.id !== booking.id && other.date === booking.date && other.status !== "cancelled" && (
-      other.assignedDriver === booking.assignedDriver || (booking.assistantSupport && other.assignedDriver === "assistant") || (booking.assignedDriver === "assistant" && other.assistantSupport)
-    ))
-    for (const other of companions) {
-      const gap = minutes(other.time) - minutes(booking.time)
-      const overlap = gap >= 0 ? gap < duration(booking) : -gap < duration(other)
-      if (overlap) return { tone: "conflict", label: t.close, detail: t.conflictDetail }
-      const turnaround = gap >= 0 ? gap - duration(booking) : -gap - duration(other)
-      if (turnaround < 60) return { tone: "soon", label: t.soon, detail: t.soonDetail }
+  const assignDriver = (booking: StoredBooking, value: string) => {
+    const assignedDriver = value === "unassigned" ? null : value as "primary" | "assistant"
+    onBookingsChange(updateBooking(booking.id, { assignedDriver, dispatchStatus: assignedDriver ? "assigned" : "pending" }))
+  }
+  const changeStatus = (booking: StoredBooking, status: DispatchStatus) => {
+    if (status === "pending" || status === "assigned") {
+      onBookingsChange(updateBooking(booking.id, { dispatchStatus: status, ...(status === "pending" ? { assignedDriver: null } : {}) }))
+    } else onStatusChange(booking, status)
+  }
+  const slotWarning = (date: string, hour: number, items: StoredBooking[]) => {
+    const crew = staffFor(date)
+    if (crew.hasAssistant) {
+      const shoppers = items.filter(item => item.service === "shop")
+      const groupedShopperSlot = shoppers.length === items.length && shoppers.length > 1 && shoppers.length <= 4
+      if (groupedShopperSlot) return null
+      if (shoppers.length > 4) return { title: t.capacity, detail: t.capacityDetail }
     }
-    return null
+    return items.length > 1 ? { title: t.conflict, detail: t.conflictDetail } : null
   }
 
-  return <section className="appointment-calendar" aria-labelledby="appointment-calendar-title">
-    <div className="appointment-heading"><div><span className="section-kicker">{t.title}</span><h2 id="appointment-calendar-title">{rangeLabel}</h2><p>{t.subtitle}</p></div>
+  return <section className="appointment-calendar square-calendar" aria-labelledby="appointment-calendar-title">
+    <div className="square-calendar-heading">
+      <div className="square-calendar-spacer" />
+      <div className="square-calendar-title"><span className="section-kicker">{t.title}</span><h2 id="appointment-calendar-title">{rangeTitle}</h2></div>
       <div className="appointment-view-toggle" role="group" aria-label={t.title}>{(["day", "week"] as const).map(item => <button key={item} type="button" className={view === item ? "active" : ""} aria-pressed={view === item} onClick={() => setView(item)}>{t[item]}</button>)}</div>
     </div>
-    {actionError && <p className="form-error" role="alert">{actionError}</p>}
-    <div className="appointment-toolbar"><div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
-      <div className="appointment-filter" role="group" aria-label={t.title}>{(["all", "primary", "assistant"] as const).map(item => <button key={item} type="button" className={assignment === item ? "active" : ""} aria-pressed={assignment === item} onClick={() => setAssignment(item)}>{item === "all" ? t.all : item === "primary" ? t.primary : t.assistant}</button>)}</div>
+    <div className="square-calendar-toolbar">
+      <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
+      <button className="calendar-hours-toggle" type="button" aria-expanded={settings.evening} onClick={() => saveSettings({ ...settings, evening: !settings.evening })}>{settings.evening ? t.collapse : t.extend}</button>
     </div>
-    <div className="appointment-crew"><label><Users size={15}/><span>{t.primary}</span><input aria-label={t.primaryName} value={crew.primary} onChange={event => saveCrew({ ...crew, primary: event.target.value })}/></label><label><Users size={15}/><span>{t.assistant}</span><input aria-label={t.assistantName} value={crew.assistant} onChange={event => saveCrew({ ...crew, assistant: event.target.value })}/></label></div>
-    <div className={`appointment-days${view === "day" ? " single" : ""}`} aria-label={t.title}>{dates.map(date => {
-      const key = dateKey(date)
-      const items = scheduled.filter(booking => booking.date === key)
-      return <section className={`appointment-day${key === dateKey(new Date()) ? " is-today" : ""}`} key={key} aria-label={dateFormatter.format(date)}><h3><CalendarDays size={14}/>{dateFormatter.format(date)}</h3>
-        {items.length === 0 ? <p className="appointment-day-empty">—</p> : items.map(booking => {
-          const warning = scheduleWarning(booking)
-          return <article className={`appointment-item${warning?.tone === "conflict" ? " has-conflict" : warning?.tone === "soon" ? " has-warning" : ""}`} key={booking.id}>
-            <div className="appointment-time"><Clock3 size={13}/><strong>{booking.time}</strong></div><strong className="appointment-customer">{booking.customerName || "—"}</strong><span className="appointment-service">{booking.requestType || (booking.service === "shop" ? "Personal shopper" : "Mini moving & cargo")}</span>
-            <label className="appointment-assignee"><span className="sr-only">{t.selectDriver}</span><select aria-label={`${t.selectDriver}: ${booking.customerName || booking.id}`} value={booking.assignedDriver ?? "unassigned"} onChange={event => assignDriver(booking, event.target.value)}><option value="unassigned">{t.unassigned}</option><option value="primary">{crew.primary || t.primary}</option><option value="assistant">{crew.assistant || t.assistant}</option></select></label>
-            <label className="appointment-assist"><input type="checkbox" checked={Boolean(booking.assistantSupport)} onChange={event => setAssistantSupport(booking, event.target.checked)}/><span>{t.assisted}</span></label>
-            <label className="appointment-status"><span className="sr-only">{t.status}</span><select aria-label={`${t.status}: ${booking.customerName || booking.id}`} value={getDispatchStatus(booking)} onChange={event => changeDispatchStatus(booking, event.target.value as DispatchStatus)}>{STATUS_ORDER.map(status => <option key={status} value={status} disabled={status === "in_progress" && !booking.assignedDriver || status === "completed" && getDispatchStatus(booking) !== "in_progress"}>{t[status]}</option>)}</select></label>
-            {warning && <p className={`appointment-warning ${warning.tone}`} role="status"><strong>{warning.label}</strong><span>{warning.detail}</span></p>}
-          </article>
+    {actionError && <p className="form-error" role="alert">{actionError}</p>}
+    <div className="calendar-scroll" role="region" aria-label={t.title} tabIndex={0}>
+      <div className={`calendar-grid${view === "day" ? " is-day-view" : ""}`} style={{ "--calendar-columns": dates.length } as React.CSSProperties}>
+        <div className="calendar-corner" aria-hidden="true"><CalendarDays size={15}/></div>
+        {dates.map(date => {
+          const key = dateKey(date)
+          const crew = staffFor(key)
+          return <div className={`calendar-day-head${key === dateKey(new Date()) ? " is-today" : ""}`} key={`head-${key}`}>
+            <button className="calendar-day-select" type="button" onClick={() => { setSelectedDate(key); setView("day") }}><strong>{dayNumberFormatter.format(date)}</strong><span>{weekdayFormatter.format(date)}</span></button>
+            <label className="calendar-staff-field"><Users size={13}/><span className="sr-only">{t.driverName}</span><input value={crew.driver} aria-label={`${t.driverName} · ${weekdayFormatter.format(date)}`} onChange={event => updateStaff(key, { driver: event.target.value })}/></label>
+            <label className="calendar-assistant-toggle"><input type="checkbox" checked={crew.hasAssistant} onChange={event => updateStaff(key, { hasAssistant: event.target.checked })}/><span>{t.withAssistant}</span></label>
+            {crew.hasAssistant && <label className="calendar-staff-field assistant"><Users size={13}/><span className="sr-only">{t.assistantName}</span><input value={crew.assistant} aria-label={`${t.assistantName} · ${weekdayFormatter.format(date)}`} onChange={event => updateStaff(key, { assistant: event.target.value })}/></label>}
+          </div>
         })}
-      </section>
-    })}</div>
-    <section className="appointment-unassigned" aria-labelledby="unassigned-title"><div className="appointment-unassigned-heading"><div><span className="section-kicker">{t.unassigned}</span><h3 id="unassigned-title">{unassigned.length}</h3></div><span>{t.assistNote}</span></div>
-      {unassigned.length === 0 ? <p className="appointment-day-empty">{t.noAppointments}</p> : <div className="appointment-unassigned-list">{unassigned.map(booking => <div className="appointment-unassigned-row" key={booking.id}><strong>{booking.time} · {booking.customerName || "—"}</strong><span>{dateFormatter.format(parseDate(booking.date))} · {booking.requestType || (booking.service === "shop" ? "Personal shopper" : "Mini moving & cargo")}</span><select aria-label={`${t.selectDriver}: ${booking.customerName || booking.id}`} defaultValue="unassigned" onChange={event => assignDriver(booking, event.target.value)}><option value="unassigned">{t.selectDriver}</option><option value="primary">{crew.primary || t.primary}</option><option value="assistant">{crew.assistant || t.assistant}</option></select></div>)}</div>}
-    </section>
+        {hours.map(hour => <div className="calendar-time-row" key={`hour-${hour}`}>
+          <div className="calendar-hour-label"><Clock3 size={12}/><span>{hourLabel(hour, language)}</span></div>
+          {dates.map(date => {
+            const key = dateKey(date)
+            const items = activeBookings.filter(booking => booking.date === key && Number(booking.time.split(":")[0]) === hour).sort((a, b) => a.time.localeCompare(b.time))
+            const warning = slotWarning(key, hour, items)
+            return <div className={`calendar-slot${warning ? " has-slot-warning" : ""}`} key={`${key}-${hour}`}>
+              {items.length === 0 ? <span className="calendar-slot-empty" aria-label={t.noSlot}>·</span> : <>
+                {warning && <div className="calendar-slot-warning" role="status"><strong>{warning.title}</strong><span>{warning.detail}</span></div>}
+                {items.map(booking => <article className={`calendar-appointment${booking.service === "shop" ? " is-shopper" : ""}`} key={booking.id}>
+                  <div className="calendar-appointment-top"><strong>{booking.time}</strong><span className={`calendar-status status-${getDispatchStatus(booking)}`}>{t[getDispatchStatus(booking)]}</span></div>
+                  <strong className="calendar-customer">{booking.customerName || "—"}</strong>
+                  <span className="calendar-service">{booking.requestType || (booking.service === "shop" ? t.shopper : t.cargo)}</span>
+                  <label className="calendar-assignee"><span className="sr-only">{t.assignment}</span><select aria-label={`${t.assignment}: ${booking.customerName || booking.id}`} value={booking.assignedDriver ?? "unassigned"} onChange={event => assignDriver(booking, event.target.value)}><option value="unassigned">{t.unassigned}</option><option value="primary">{staffFor(key).driver || t.primary}</option>{staffFor(key).hasAssistant && <option value="assistant">{staffFor(key).assistant || t.assistant}</option>}</select></label>
+                  {staffFor(key).hasAssistant && <label className="calendar-job-assistant"><input type="checkbox" checked={Boolean(booking.assistantSupport)} onChange={event => setAssistantSupport(booking, event.target.checked)}/><span>{t.assistant}</span></label>}
+                  <label className="calendar-status-select"><span className="sr-only">{t.status}</span><select aria-label={`${t.status}: ${booking.customerName || booking.id}`} value={getDispatchStatus(booking)} onChange={event => changeStatus(booking, event.target.value as DispatchStatus)}>{STATUS_ORDER.map(status => <option key={status} value={status} disabled={status === "in_progress" && !booking.assignedDriver || status === "completed" && getDispatchStatus(booking) !== "in_progress"}>{t[status]}</option>)}</select></label>
+                </article>)}
+              </>}
+            </div>
+          })}
+        </div>)}
+      </div>
+    </div>
+    <p className="calendar-legend"><span className="calendar-legend-dot"/> {t.shopper}<span className="calendar-legend-note">{settings.evening ? t.afternoon : t.morning}</span></p>
   </section>
 }

@@ -193,7 +193,7 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .field textarea { min-height: 78px; resize: vertical; }
 .input-wrap { position: relative; }
 .input-wrap svg { position: absolute; left: 11px; top: 12px; color: #77858a; }
-.input-wrap input { padding-left: 34px; }
+.input-wrap input, .input-wrap select { padding-left: 34px; }
 .form-divider { height: 1px; background: #77858a; opacity: .5; margin: 18px 0; }
 .switch-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px; border: 1px solid #77858a; border-radius: 9px; }
 .switch-copy strong { display: block; font-size: 11px; }

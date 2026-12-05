@@ -195,7 +195,7 @@ export function BookingMap({ pickup, dropoff, labels, pickupInputRef, dropoffInp
 
   useEffect(() => {
     if (!mapReady) return
-    mapInstance.current?.setCenter(currentLocation)
+    if (!routeBounds.current) mapInstance.current?.setCenter(currentLocation)
     meMarker.current?.setPosition(currentLocation)
   }, [mapReady, currentLocation])
 

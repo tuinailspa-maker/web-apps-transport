@@ -18,6 +18,8 @@ export type StoredBooking = {
   shoppingList: string
   budget: number
   subtotal: number
+  promoCode?: string
+  promoDiscount?: number
   gst: number
   qst: number
   tipRate: number

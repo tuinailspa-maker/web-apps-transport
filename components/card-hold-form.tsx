@@ -34,6 +34,7 @@ type CardHoldFormProps = {
   helpLoading: boolean
   budget: number
   tipRate: number
+  promoCode: string
   labels: Labels
   onPrepared: () => void
   onAuthorized: (details: HoldDetails) => void
@@ -43,7 +44,7 @@ const stripePromise = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
   ? loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY)
   : null
 
-export function CardHoldForm({ service, pickup, dropoff, language, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate, labels, onPrepared, onAuthorized }: CardHoldFormProps) {
+export function CardHoldForm({ service, pickup, dropoff, language, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate, promoCode, labels, onPrepared, onAuthorized }: CardHoldFormProps) {
   const bookingIdRef = useRef<string | null>(null)
   const [hold, setHold] = useState<HoldDetails | null>(null)
   const [busy, setBusy] = useState(false)
@@ -61,7 +62,7 @@ export function CardHoldForm({ service, pickup, dropoff, language, distanceKm, d
       const response = await fetch("/api/create-hold", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookingId: bookingIdRef.current, service, pickup, dropoff, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate }),
+        body: JSON.stringify({ bookingId: bookingIdRef.current, service, pickup, dropoff, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate, promoCode }),
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || labels.holdError)

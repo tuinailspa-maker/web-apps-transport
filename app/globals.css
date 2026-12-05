@@ -131,7 +131,18 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .fare-rows > div { display: flex; justify-content: space-between; gap: 12px; color: #77858a; font-size: 10px; }
  .fare-rows strong { color: #172b34; font-weight: 650; }
  .fare-breakdown-total { padding-top: 5px; border-top: 1px solid #dce4e3; font-weight: 700; }
- .fare-adjustments { display: grid; gap: 12px; margin: 14px 0; padding: 12px; border-radius: 10px; background: #f3f7f6; }
+ .beta-promo { display: grid; gap: 12px; margin: 14px 0; padding: 14px; border: 1px solid #b4dfd6; border-radius: 11px; background: #eaf7f3; color: #172b34; }
+.beta-promo-copy { display: grid; gap: 5px; }
+.beta-promo-tag { color: #007e6b; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.beta-promo-copy > strong { font-size: 13px; }
+.beta-promo-copy p { margin: 0; color: #52666b; font-size: 11px; line-height: 1.5; }
+.beta-promo-apply { justify-self: start; padding: 9px 12px; border: 0; border-radius: 7px; background: #007e6b; color: #ffffff; font-size: 11px; font-weight: 700; }
+.beta-promo-apply:disabled { opacity: .55; }
+.beta-promo-active { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #007e6b; font-size: 11px; }
+.beta-promo-active button { border: 0; background: transparent; color: #52666b; text-decoration: underline; font-size: 11px; }
+.promo-discount-row { color: #007e6b !important; }
+.promo-discount-row strong { color: #007e6b !important; }
+.fare-adjustments { display: grid; gap: 12px; margin: 14px 0; padding: 12px; border-radius: 10px; background: #f3f7f6; }
  .fare-adjustment-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #52666b; font-size: 12px; font-weight: 650; }
  .percent-input { display: inline-flex; align-items: center; gap: 5px; width: 92px; padding: 6px 9px; border: 1px solid #d2ddda; border-radius: 7px; background: white; color: #52666b; }
  .percent-input input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: #172b34; text-align: right; }

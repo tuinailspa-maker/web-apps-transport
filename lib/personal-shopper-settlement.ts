@@ -3,6 +3,7 @@ export type SettlementLanguage = "EN" | "FR" | "VI"
 export const settlementLabels: Record<SettlementLanguage, {
   title: string
   serviceAfterTax: string
+  promoDiscount: string
   upfrontReceived: string
   actualInvoice: string
   itemVariance: string
@@ -24,6 +25,7 @@ export const settlementLabels: Record<SettlementLanguage, {
   EN: {
     title: "Personal shopper · final reconciliation",
     serviceAfterTax: "Service fee after tax & tip",
+    promoDiscount: "Beta promo discount (BETA15)",
     upfrontReceived: "Upfront item budget received",
     actualInvoice: "Actual item total (receipt)",
     itemVariance: "Item difference",
@@ -45,6 +47,7 @@ export const settlementLabels: Record<SettlementLanguage, {
   FR: {
     title: "Magasinage · rapprochement final",
     serviceAfterTax: "Frais de service, taxes et pourboire",
+    promoDiscount: "Rabais bêta (BETA15)",
     upfrontReceived: "Budget d’achats reçu à l’avance",
     actualInvoice: "Total réel des achats (reçu)",
     itemVariance: "Différence des achats",
@@ -66,6 +69,7 @@ export const settlementLabels: Record<SettlementLanguage, {
   VI: {
     title: "Mua sắm hộ · đối soát cuối",
     serviceAfterTax: "Phí dịch vụ sau thuế & tiền boa",
+    promoDiscount: "Giảm giá beta (BETA15)",
     upfrontReceived: "Tiền ngân sách hàng đã nhận trước",
     actualInvoice: "Tổng tiền hàng thực tế (hóa đơn)",
     itemVariance: "Chênh lệch tiền hàng",

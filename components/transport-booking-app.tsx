@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { calculateBookingTotals, calculateServiceFare, formatHoldCurrency } from "@/lib/booking-pricing"
-import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, DISPATCH_SETTINGS_UPDATED_EVENT, readBookings, readDispatchAvailabilitySettings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, updateBooking, type DispatchAvailabilitySettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
+import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, DEFAULT_TRANSFER_BUFFER_MIN, DISPATCH_SETTINGS_UPDATED_EVENT, readBookings, readDispatchAvailabilitySettings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, updateBooking, type DispatchAvailabilitySettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney } from "@/lib/personal-shopper-settlement"
 import { BookingMap } from "@/components/booking-map"
 import { CardHoldForm } from "@/components/card-hold-form"
@@ -282,10 +282,32 @@ export default function TransportBookingApp() {
   const dateLabel = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${bookingDate}T00:00:00Z`))
   const timeLabel = language === "FR" ? ({ "08:00": "8 h", "10:30": "10 h 30", "13:00": "13 h", "16:00": "16 h" }[timeSlot] ?? timeSlot) : language === "VI" ? ({ "08:00": "08:00", "10:30": "10:30", "13:00": "13:00", "16:00": "16:00" }[timeSlot] ?? timeSlot) : ({ "08:00": "8:00 AM", "10:30": "10:30 AM", "13:00": "1:00 PM", "16:00": "4:00 PM" }[timeSlot] ?? timeSlot)
   const isSlotAvailable = (hour: number, serviceType = service, bookings = availabilityBookings, settings = dispatchAvailability) => {
-    const existing = bookings.filter(item => item.date === bookingDate && item.status !== "cancelled" && Number(item.time.split(":")[0]) === hour)
-    if (existing.length === 0) return true
-    if (!settings.staffByDate[bookingDate]?.hasAssistant || serviceType !== "shop") return false
-    return existing.length < 4 && existing.every(item => item.service === "shop")
+    const candidateStart = hour * 60
+    const candidateWorkMin = serviceType === "shop" ? 60 + durationMinutes : durationMinutes + (helpLoading ? 30 : 15)
+    const candidateBufferMin = serviceType === "shop" ? 20 : isToronto ? 60 : 25
+    const candidateEnd = candidateStart + candidateWorkMin + candidateBufferMin
+    const previousDate = new Date(`${bookingDate}T00:00:00`)
+    previousDate.setDate(previousDate.getDate() - 1)
+    const previousDateKey = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}-${String(previousDate.getDate()).padStart(2, "0")}`
+    const existing = bookings.filter(item => item.status !== "cancelled" && (item.date === bookingDate || item.date === previousDateKey))
+    const overlaps = existing.filter(item => {
+      const [startHour, startMinute] = item.time.split(":").map(Number)
+      const start = (startHour || 0) * 60 + (startMinute || 0) + (item.date === bookingDate ? 0 : -1440)
+      const work = item.estimatedDurationMin ?? (item.service === "shop" ? 60 + (item.routeType === "intercity" ? 330 : 28) : item.routeType === "intercity" ? 330 : 28) + (item.service === "cargo" ? 15 : 0)
+      const buffer = item.bufferMin ?? (item.routeType === "intercity" ? 60 : item.service === "shop" ? 20 : 25)
+      const extendsIntoCurrentDate = item.date === bookingDate || start + work + buffer > 0
+      return extendsIntoCurrentDate && candidateStart < start + work + buffer + DEFAULT_TRANSFER_BUFFER_MIN && candidateEnd + DEFAULT_TRANSFER_BUFFER_MIN > start
+    })
+    if (!overlaps.length) return true
+    const assistantOnDuty = settings.staffByDate[bookingDate]?.hasAssistant
+    const sameShoppingWindow = assistantOnDuty && serviceType === "shop" && overlaps.every(item => item.service === "shop" && Number(item.time.split(":")[0]) === hour)
+    if (!sameShoppingWindow) return false
+    const sameShoppingCluster = overlaps.every(item => {
+      const existingStore = item.pickup.trim().toLocaleLowerCase()
+      const requestedStore = storeName.trim().toLocaleLowerCase()
+      return Boolean(existingStore && requestedStore && existingStore === requestedStore)
+    })
+    return sameShoppingCluster && existing.filter(item => item.service === "shop" && Number(item.time.split(":")[0]) === hour).length < 4
   }
   const slotLabel = (hour: number) => language === "EN" ? `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}` : language === "FR" ? `${hour} h` : `${String(hour).padStart(2, "0")}:00`
 
@@ -407,6 +429,12 @@ export default function TransportBookingApp() {
       date: bookingDate,
       time: timeSlot,
       routeType: isToronto ? "intercity" : "local",
+      estimatedDurationMin: service === "shop" ? Math.round(60 + durationMinutes) : Math.round(durationMinutes + (helpLoading ? 30 : 15)),
+      estimatedTravelMin: Math.round(durationMinutes),
+      shoppingDurationMin: service === "shop" ? 60 : 0,
+      loadingDurationMin: service === "cargo" ? helpLoading ? 30 : 15 : 0,
+      bufferMin: isToronto ? 60 : service === "shop" ? 20 : 25,
+      estimatedDistanceKm: Math.round(distanceKm * 10) / 10,
       shoppingList: customRequestDraft?.details || (service === "shop" ? `${storeName ? `${storeName}: ` : ""}${shoppingList}` : cargoItems),
       budget: service === "shop" ? budget : 0,
       subtotal,

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { calculateBookingTotals, calculateServiceFare, formatHoldCurrency } from "@/lib/booking-pricing"
-import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, readBookings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
+import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, DISPATCH_SETTINGS_UPDATED_EVENT, readBookings, readDispatchAvailabilitySettings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, type DispatchAvailabilitySettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney } from "@/lib/personal-shopper-settlement"
 import { BookingMap } from "@/components/booking-map"
 import { CardHoldForm } from "@/components/card-hold-form"
@@ -14,6 +14,12 @@ import { ItemAdvanceReceipt } from "@/components/item-advance-receipt"
 type Language = "EN" | "FR" | "VI"
 type Service = "cargo" | "shop"
 type T = { [key: string]: string }
+
+const availabilityCopy: Record<Language, { available: string; booked: string; choose: string; full: string; stale: string }> = {
+  EN: { available: "Available", booked: "Booked", choose: "Choose an available time", full: "No available times on this date", stale: "That time was just booked. Please choose another available time." },
+  FR: { available: "Disponible", booked: "Complet", choose: "Choisissez une heure disponible", full: "Aucune heure disponible à cette date", stale: "Cette heure vient d’être réservée. Choisissez une autre heure disponible." },
+  VI: { available: "Còn trống", booked: "Đã kín", choose: "Chọn khung giờ còn trống", full: "Ngày này không còn khung giờ trống", stale: "Khung giờ vừa được đặt. Vui lòng chọn giờ khác còn trống." },
+}
 
 const copy: Record<Language, T> = {
   EN: {
@@ -162,7 +168,10 @@ export default function TransportBookingApp() {
   const [customRequestOpen, setCustomRequestOpen] = useState(false)
   const [customRequestDraft, setCustomRequestDraft] = useState<CustomRequestDraft | null>(null)
   const [bookingDate, setBookingDate] = useState("2026-12-18")
-  const [timeSlot, setTimeSlot] = useState("10:30")
+  const [timeSlot, setTimeSlot] = useState("10:00")
+  const [availabilityBookings, setAvailabilityBookings] = useState<StoredBooking[]>([])
+  const [dispatchAvailability, setDispatchAvailability] = useState<DispatchAvailabilitySettings>({ staffByDate: {} })
+  const [availabilityError, setAvailabilityError] = useState("")
   const [cancelled, setCancelled] = useState(false)
   const [toast, setToast] = useState("")
   const [sheetExpanded, setSheetExpanded] = useState(true)
@@ -189,6 +198,22 @@ export default function TransportBookingApp() {
       window.removeEventListener("storage", refreshBooking)
     }
   }, [booking, activeBooking?.id])
+  useEffect(() => {
+    const refreshAvailability = () => {
+      setAvailabilityBookings(readBookings())
+      setDispatchAvailability(readDispatchAvailabilitySettings())
+    }
+    refreshAvailability()
+    window.addEventListener(BOOKINGS_UPDATED_EVENT, refreshAvailability)
+    window.addEventListener(DISPATCH_SETTINGS_UPDATED_EVENT, refreshAvailability)
+    window.addEventListener("storage", refreshAvailability)
+    return () => {
+      window.removeEventListener(BOOKINGS_UPDATED_EVENT, refreshAvailability)
+      window.removeEventListener(DISPATCH_SETTINGS_UPDATED_EVENT, refreshAvailability)
+      window.removeEventListener("storage", refreshAvailability)
+    }
+  }, [])
+
   const routeOrigin = service === "shop" ? storeName : pickup
   const isToronto = dropoff.toLowerCase().includes("toronto") || routeOrigin.toLowerCase().includes("toronto")
   const estimatedDistanceKm = isToronto ? 545 : routeOrigin.toLowerCase().includes("yul") || dropoff.toLowerCase().includes("yul") ? 23 : routeOrigin.toLowerCase().includes("costco") || dropoff.toLowerCase().includes("costco") ? 16 : 12
@@ -257,6 +282,13 @@ export default function TransportBookingApp() {
   const customerFinalBillDue = Math.max(0, finalDeliveryBill - salonDepositCredit)
   const dateLabel = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${bookingDate}T00:00:00Z`))
   const timeLabel = language === "FR" ? ({ "08:00": "8 h", "10:30": "10 h 30", "13:00": "13 h", "16:00": "16 h" }[timeSlot] ?? timeSlot) : language === "VI" ? ({ "08:00": "08:00", "10:30": "10:30", "13:00": "13:00", "16:00": "16:00" }[timeSlot] ?? timeSlot) : ({ "08:00": "8:00 AM", "10:30": "10:30 AM", "13:00": "1:00 PM", "16:00": "4:00 PM" }[timeSlot] ?? timeSlot)
+  const isSlotAvailable = (hour: number, serviceType = service, bookings = availabilityBookings, settings = dispatchAvailability) => {
+    const existing = bookings.filter(item => item.date === bookingDate && item.status !== "cancelled" && Number(item.time.split(":")[0]) === hour)
+    if (existing.length === 0) return true
+    if (!settings.staffByDate[bookingDate]?.hasAssistant || serviceType !== "shop") return false
+    return existing.length < 4 && existing.every(item => item.service === "shop")
+  }
+  const slotLabel = (hour: number) => language === "EN" ? `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}` : language === "FR" ? `${hour} h` : `${String(hour).padStart(2, "0")}:00`
 
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(""), 2800) }
   const releaseAuthorizedHold = async () => {
@@ -463,20 +495,24 @@ export default function TransportBookingApp() {
             <div className="field-grid">
               <Field label={t.contactName}><input aria-label={t.contactName} autoComplete="name" value={customerName} aria-invalid={Boolean(contactError && !customerName.trim())} onChange={event => { setCustomerName(event.target.value); setContactError("") }} required /></Field>
               <Field label={t.contactPhone}><input aria-label={t.contactPhone} type="tel" autoComplete="tel" value={customerPhone} aria-invalid={Boolean(contactError && !customerPhone.trim())} onChange={event => { setCustomerPhone(event.target.value); setContactError("") }} required /></Field>
-              <Field label={t.date}><div className="input-wrap"><CalendarDays size={15}/><input aria-label={t.date} type="date" value={bookingDate} onChange={e => setBookingDate(e.target.value)}/></div></Field>
-              <Field label={t.time}><div className="input-wrap"><Clock3 size={15}/><select className="time-slot-select" aria-label={t.time} value={timeSlot} onChange={e => setTimeSlot(e.target.value)}><option value="08:00">8:00 AM</option><option value="10:30">10:30 AM</option><option value="13:00">1:00 PM</option><option value="16:00">4:00 PM</option></select></div></Field>
+              <Field label={t.date}><div className="input-wrap"><CalendarDays size={15}/><input aria-label={t.date} type="date" value={bookingDate} onChange={e => { setBookingDate(e.target.value); setAvailabilityError("") }}/></div></Field>
+              <div className="field full availability-field"><span className="field-label">{t.time}</span><p className="availability-hint">{availabilityCopy[language].choose}</p><div className="availability-grid" role="group" aria-label={`${t.time} · ${bookingDate}`}>{Array.from({ length: 24 }, (_, hour) => {
+                const value = `${String(hour).padStart(2, "0")}:00`
+                const available = isSlotAvailable(hour)
+                return <button key={value} type="button" className={`availability-slot${available ? " is-available" : " is-booked"}${Number(timeSlot.split(":")[0]) === hour ? " is-selected" : ""}`} disabled={!available} aria-label={`${slotLabel(hour)} · ${available ? availabilityCopy[language].available : availabilityCopy[language].booked}`} aria-pressed={Number(timeSlot.split(":")[0]) === hour} onClick={() => { setTimeSlot(value); setAvailabilityError("") }}><strong>{slotLabel(hour)}</strong><small>{available ? availabilityCopy[language].available : availabilityCopy[language].booked}</small></button>
+              })}</div>{!Array.from({ length: 24 }, (_, hour) => isSlotAvailable(hour)).some(Boolean) && <p className="availability-hint" role="status">{availabilityCopy[language].full}</p>}{availabilityError && <p className="form-error" role="alert">{availabilityError}</p>}</div>
               {service === "cargo" && <><Field label={t.itemDesc}><input aria-label={t.itemDesc} value={cargoItems} onChange={event => setCargoItems(event.target.value)} placeholder={language === "FR" ? "Ex. canapé, boîtes…" : language === "VI" ? "VD: sofa, thùng đồ…" : "e.g. sofa, moving boxes…"}/></Field><Field label={t.boxes}><select aria-label={t.boxes} defaultValue="few"><option value="few">1–5</option><option value="some">6–10</option><option value="large">Large item</option></select></Field></>}
               {service === "shop" && <><Field label={t.storeLocation}><input aria-label={t.storeLocation} value={storeName} onChange={event => { setStoreName(event.target.value); setRouteMetrics(null) }} placeholder={t.storeOptional}/></Field><Field label={t.deliveryAddress}><input aria-label={t.deliveryAddress} aria-required="true" aria-invalid={Boolean(contactError && !dropoff.trim())} required value={dropoff} onChange={event => { setLocation(event.target.value, "dropoff"); setContactError("") }} placeholder={t.deliveryPlaceholder}/></Field><Field label={t.list} full><textarea aria-label={t.list} value={shoppingList} onChange={event => setShoppingList(event.target.value)} placeholder={language === "FR" ? "Ajoutez des articles, quantités ou préférences…" : language === "VI" ? "Ghi mặt hàng, số lượng hoặc yêu cầu…" : "Add items, quantities, or preferences…"}/></Field></>}
               <Field label={t.notes} full><textarea aria-label={t.notes} placeholder={t.notesHint}/></Field>
             </div>
             {contactError && <p className="form-error" role="alert">{contactError}</p>}
-            <div className="panel-actions"><span/><button className="button-primary" onClick={() => { if (!customerName.trim() || !customerPhone.trim() || (service === "shop" && !dropoff.trim())) { setContactError(service === "shop" && !dropoff.trim() ? t.deliveryRequired : language === "FR" ? "Veuillez saisir votre nom et votre numéro de téléphone." : language === "VI" ? "Vui lòng nhập tên và số điện thoại của bạn." : "Enter your name and phone number to continue."); return } setContactError(""); setStep(2) }}>{t.next}<ArrowRight size={15}/></button></div>
+            <div className="panel-actions"><span/><button className="button-primary" onClick={() => { if (!customerName.trim() || !customerPhone.trim() || (service === "shop" && !dropoff.trim())) { setContactError(service === "shop" && !dropoff.trim() ? t.deliveryRequired : language === "FR" ? "Veuillez saisir votre nom et votre numéro de téléphone." : language === "VI" ? "Vui lòng nhập tên và số điện thoại của bạn." : "Enter your name and phone number to continue."); return } setContactError(""); if (!isSlotAvailable(Number(timeSlot.split(":")[0]), service, readBookings(), readDispatchAvailabilitySettings())) { setAvailabilityError(availabilityCopy[language].stale); return } setAvailabilityError(""); setStep(2) }}>{t.next}<ArrowRight size={15}/></button></div>
           </> : <>
             {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
             {guarantee === "hold" && holdDetails && <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div>}
             {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
               {guarantee === "salon_cash" ? <div className="salon-receipt-status" role="status"><WalletCards size={15}/><span>{salonText.receiptPending}</span></div> : <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</span></div>}
-            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails || guarantee === "salon_cash" && effectiveSalonDeposit <= 0} onClick={() => { persistConfirmedBooking(); setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
+            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails || guarantee === "salon_cash" && effectiveSalonDeposit <= 0} onClick={() => { if (!isSlotAvailable(Number(timeSlot.split(":")[0]), service, readBookings(), readDispatchAvailabilitySettings())) { setAvailabilityError(availabilityCopy[language].stale); setStep(1); return } setAvailabilityError(""); persistConfirmedBooking(); setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
             <div className="bottom-note">{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</div>
           </>}
         </section>

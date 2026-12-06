@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, ArrowRight, CalendarDays, Clock3, GripVertical, Users } from "lucide-react"
-import { updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
+import { DISPATCH_SETTINGS_KEY, DISPATCH_SETTINGS_UPDATED_EVENT, updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
 type DayStaff = { driver: string; assistant: string; hasAssistant: boolean }
@@ -16,7 +16,6 @@ const COPY = {
   VI: { title: "Lịch hẹn", subtitle: "Phân ca tài xế và trợ lý theo ngày", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế", assistant: "Trợ lý", unassigned: "Chưa gán", driverName: "Tên tài xế", assistantName: "Tên trợ lý", withAssistant: "Có trợ lý trực", noAppointments: "Không có lịch hẹn", pending: "Chờ xử lý", assigned: "Đã phân công", confirmed: "Đã phân công", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", conflict: "Trùng khung giờ", capacity: "Khung giờ đã đầy", conflictDetail: "Ngày chỉ có tài xế: đã có đơn khác trong cùng giờ.", capacityDetail: "Ngày có trợ lý nhận tối đa bốn đơn mua hộ cùng khung giờ.", customer: "Khách hàng", service: "Dịch vụ", prev: "Tuần trước", next: "Tuần sau", today: "Hôm nay", hoursFilter: "Khung giờ", fullDay: "Cả ngày (12 giờ đêm–11 giờ đêm)", morningOnly: "Buổi sáng (12 giờ đêm–12 giờ trưa)", afternoonOnly: "Chiều / tối (1–11 giờ tối)", morning: "Buổi sáng · 12 giờ đêm–12 giờ trưa", afternoon: "Chiều và tối · 1–11 giờ", route: "Lộ trình", noDriver: "Chọn tài xế", shopper: "Mua sắm hộ", cargo: "Chuyển hàng", noSlot: "Không có lịch trong giờ này", assignment: "Người phụ trách", move: "Dời lịch", drag: "Kéo để dời lịch", cancelMove: "Hủy dời lịch", selectMove: "Chọn lịch hẹn, sau đó chọn ngày giờ muốn chuyển đến.", moved: "Đã dời lịch hẹn.", moveConflict: "Khung giờ này đã có đơn trong ngày chỉ có tài xế.", moveCapacity: "Ngày có trợ lý có thể gom tối đa bốn đơn mua hộ mỗi giờ.", dateFormat: "vi-VN" },
 } satisfies Record<Language, Record<string, string>>
 
-const SETTINGS_KEY = "youber-dispatch-calendar-v2"
 const STATUS_ORDER: DispatchStatus[] = ["pending", "assigned", "in_progress", "completed"]
 const DEFAULT_STAFF: DayStaff = { driver: "Primary Driver", assistant: "Assistant", hasAssistant: false }
 const parseDate = (value: string) => new Date(`${value}T00:00:00`)
@@ -42,7 +41,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
 
   useEffect(() => {
     try {
-      const stored = window.localStorage.getItem(SETTINGS_KEY)
+      const stored = window.localStorage.getItem(DISPATCH_SETTINGS_KEY)
       if (stored) {
         const parsed = JSON.parse(stored) as Partial<ScheduleSettings>
         const timeRange = parsed.timeRange === "morning" || parsed.timeRange === "afternoon" ? parsed.timeRange : "full"
@@ -53,7 +52,8 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
 
   const saveSettings = (next: ScheduleSettings) => {
     setSettings(next)
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
+    window.localStorage.setItem(DISPATCH_SETTINGS_KEY, JSON.stringify(next))
+    window.dispatchEvent(new Event(DISPATCH_SETTINGS_UPDATED_EVENT))
   }
   const startDate = useMemo(() => parseDate(selectedDate), [selectedDate])
   const rangeStart = view === "week" ? addDays(startDate, -startDate.getDay()) : startDate

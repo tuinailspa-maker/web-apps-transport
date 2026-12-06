@@ -497,6 +497,37 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-financials > div:first-child { margin-right: auto; }
 .dispatch-financials > div:first-child strong { font-size: 17px; }
 .dispatch-financials strong { color: #172b34; font-size: 12px; }
+  .salon-deposit-panel, .salon-confirmation-receipt, .salon-settings-panel, .salon-dispatch-receipt { display: grid; gap: 12px; }
+  .salon-deposit-panel { margin-top: 12px; padding: 13px; color: #172b34; background: #f2f5f3; border: 1px solid #dce4e3; border-radius: 10px; }
+  .salon-deposit-heading, .salon-settings-heading { display: flex; align-items: flex-start; gap: 9px; color: #007e6b; }
+  .salon-deposit-heading strong, .salon-settings-heading h2 { margin: 0; color: #172b34; font-size: 12px; line-height: 1.5; }
+  .salon-deposit-panel address, .salon-confirmation-receipt address { display: grid; gap: 4px; color: #172b34; font-size: 12px; font-style: normal; font-weight: 700; line-height: 1.5; }
+  .salon-deposit-panel address span, .salon-confirmation-receipt address span { color: #52666b; font-size: 11px; font-weight: 500; }
+  .salon-dropoff-meta { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-top: 9px; border-top: 1px solid #dce4e3; }
+  .salon-dropoff-meta > span { display: grid; gap: 3px; }
+  .salon-dropoff-meta small { color: #52666b; font-size: 10px; }
+  .salon-dropoff-meta strong, .salon-dropoff-meta a { color: #172b34; font-size: 11px; }
+  .salon-deposit-amount { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #172b34; font-size: 11px; font-weight: 700; }
+  .salon-deposit-amount > span:first-child { display: grid; gap: 4px; }
+  .salon-deposit-amount > span small { color: #52666b; font-size: 10px; font-weight: 400; line-height: 1.45; }
+  .money-input { display: flex; align-items: center; gap: 5px; min-width: 112px; padding: 6px 8px; border: 1px solid #cbd6d5; border-radius: 7px; background: #ffffff; }
+  .money-input input { width: 72px; min-width: 0; border: 0; outline: 0; color: #172b34; background: transparent; text-align: right; }
+  .money-input small { color: #52666b; font-size: 9px; }
+  .salon-item-budget-toggle { display: flex; align-items: flex-start; gap: 8px; color: #172b34; font-size: 11px; line-height: 1.5; }
+  .salon-item-budget-toggle input { width: 15px; height: 15px; margin-top: 1px; accent-color: #007e6b; }
+  .salon-receipt-status, .salon-receipt-status-line { display: flex; align-items: center; gap: 8px; padding: 9px 10px; color: #52666b; background: #ffffff; border: 1px solid #dce4e3; border-radius: 8px; font-size: 11px; line-height: 1.5; }
+  .salon-confirmation-receipt { margin-top: 14px; padding: 14px; color: #172b34; background: #f2f5f3; border: 1px solid #dce4e3; border-radius: 10px; }
+  .salon-receipt-amount { display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid #dce4e3; color: #52666b; font-size: 11px; }
+  .salon-receipt-amount strong { color: #172b34; text-align: right; }
+  .salon-settings-panel { margin: 12px 0 16px; padding: 14px; background: #f2f5f3; border: 1px solid #dce4e3; border-radius: 10px; }
+  .salon-settings-heading p { margin: 3px 0 0; color: #52666b; font-size: 10px; line-height: 1.45; }
+  .salon-settings-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+  .salon-settings-fields label, .salon-dispatch-amounts label { display: grid; gap: 5px; color: #52666b; font-size: 10px; font-weight: 650; }
+  .salon-settings-fields input, .salon-dispatch-amounts input { width: 100%; min-width: 0; padding: 9px 10px; color: #172b34; background: #ffffff; border: 1px solid #cbd6d5; border-radius: 7px; font-size: 11px; }
+  .salon-dispatch-receipt { margin-top: 14px; padding: 13px; color: #172b34; background: #f2f5f3; border: 1px solid #dce4e3; border-radius: 10px; }
+  .salon-dispatch-receipt .salon-settings-heading strong { color: #172b34; font-size: 12px; }
+  .salon-dispatch-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .salon-dispatch-receipt .button-primary { width: fit-content; min-height: 38px; }
   .dispatch-settlement { display: grid; gap: 12px; margin-top: 15px; padding: 15px; background: #ffffff; border: 1px solid #dce4e3; border-radius: 10px; }
   .dispatch-settlement h3 { margin: 0; color: #172b34; font-size: 13px; }
   .driver-promo-control { display: grid; gap: 10px; margin-top: 15px; padding: 15px; background: #f2f5f3; border: 1px solid #77858a; border-radius: 10px; }
@@ -688,4 +719,9 @@ main { max-width: none; margin: 0; padding: 0; }
   .calendar-time-row { grid-template-columns: 68px repeat(var(--calendar-columns), minmax(132px, 1fr)); }
   .calendar-day-head { padding: 9px 7px; }
   .calendar-hour-label { font-size: 9px; }
+}
+@media (max-width: 680px) {
+  .salon-settings-fields, .salon-dispatch-amounts { grid-template-columns: 1fr; }
+  .salon-deposit-amount { align-items: flex-start; }
+  .salon-deposit-amount > span:first-child { min-width: 0; }
 }

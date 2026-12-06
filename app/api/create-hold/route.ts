@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 })
   }
 
-  const { bookingId, service, pickup, dropoff, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate, promoCode } = body as Record<string, unknown>
+  const { bookingId, service, pickup, dropoff, distanceKm, durationMinutes, fuelPrice, helpLoading, budget, tipRate } = body as Record<string, unknown>
   if (
     typeof bookingId !== "string" || !bookingIdPattern.test(bookingId) ||
     (service !== "cargo" && service !== "shop") ||
@@ -57,8 +57,7 @@ export async function POST(request: Request) {
     typeof fuelPrice !== "number" || !Number.isFinite(fuelPrice) || fuelPrice < 0 || fuelPrice > 5 ||
     typeof helpLoading !== "boolean" ||
     typeof budget !== "number" || !Number.isFinite(budget) || budget < 0 || budget > 100000 ||
-    typeof tipRate !== "number" || !Number.isFinite(tipRate) || tipRate < 0 || tipRate > 100 ||
-    (promoCode !== undefined && promoCode !== "" && promoCode !== "BETA15")
+    typeof tipRate !== "number" || !Number.isFinite(tipRate) || tipRate < 0 || tipRate > 100
   ) {
     return NextResponse.json({ error: "Booking details are incomplete or invalid." }, { status: 400 })
   }
@@ -73,7 +72,6 @@ export async function POST(request: Request) {
     budget,
     tipRate,
     isToronto,
-    promoCode: typeof promoCode === "string" ? promoCode : undefined,
   })
 
   const secretKey = process.env.STRIPE_SECRET_KEY

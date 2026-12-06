@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { calculateBookingTotals, calculateServiceFare, formatHoldCurrency } from "@/lib/booking-pricing"
-import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, DISPATCH_SETTINGS_UPDATED_EVENT, readBookings, readDispatchAvailabilitySettings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, type DispatchAvailabilitySettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
+import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, DISPATCH_SETTINGS_UPDATED_EVENT, readBookings, readDispatchAvailabilitySettings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, updateBooking, type DispatchAvailabilitySettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney } from "@/lib/personal-shopper-settlement"
 import { BookingMap } from "@/components/booking-map"
 import { CardHoldForm } from "@/components/card-hold-form"
@@ -164,7 +164,6 @@ export default function TransportBookingApp() {
   const [shoppingList, setShoppingList] = useState("")
   const [budget, setBudget] = useState(120)
   const [fuelPrice, setFuelPrice] = useState(1.65)
-  const [tipRate, setTipRate] = useState(0)
   const [customRequestOpen, setCustomRequestOpen] = useState(false)
   const [customRequestDraft, setCustomRequestDraft] = useState<CustomRequestDraft | null>(null)
   const [bookingDate, setBookingDate] = useState("2026-12-18")
@@ -224,8 +223,8 @@ export default function TransportBookingApp() {
   const fareFor = (serviceType: Service) => calculateServiceFare(serviceType, fareInput)
   const interacEligible = service === "shop" || isToronto
   const interacDeposit = guarantee === "interac" && interacEligible ? service === "shop" ? budget : 75 : 0
-  const quote = calculateBookingTotals({ service, ...fareInput, budget, tipRate })
-  const { fee, fuelLiters, fuelCost, subtotal, gstAmount, qstAmount, tipAmount, estimatedTotal, holdAmountCents } = quote
+  const quote = calculateBookingTotals({ service, ...fareInput, budget, tipRate: 0 })
+  const { fee, fuelLiters, fuelCost, subtotal, gstAmount, qstAmount, estimatedTotal, holdAmountCents } = quote
   const holdAmount = holdAmountCents / 100
   const holdAmountLabel = formatHoldCurrency(holdAmount, language)
   const suggestedSalonDeposit = Math.min(estimatedTotal, Math.max(25, Math.round(estimatedTotal * 20) / 100))
@@ -276,7 +275,7 @@ export default function TransportBookingApp() {
   const settlementActual = activeBooking?.actualItemTotal ?? activeBooking?.budget ?? budget
   const settlementUpfront = activeBooking?.upfrontItemBudgetConfirmed ? activeBooking.upfrontItemBudgetReceived ?? activeBooking.budget : 0
   const settlementVariance = calculateItemVariance(settlementActual, settlementUpfront)
-  const settlementServiceTotal = activeBooking ? activeBooking.subtotal + activeBooking.gst + activeBooking.qst + activeBooking.tipAmount : subtotal + gstAmount + qstAmount + tipAmount
+  const settlementServiceTotal = activeBooking ? activeBooking.subtotal + activeBooking.gst + activeBooking.qst + activeBooking.tipAmount : subtotal + gstAmount + qstAmount
   const finalDeliveryBill = calculateFinalDeliveryBill(settlementServiceTotal, settlementVariance)
   const salonDepositCredit = activeBooking?.salonDepositConfirmed ? activeBooking.salonDepositReceived ?? 0 : 0
   const customerFinalBillDue = Math.max(0, finalDeliveryBill - salonDepositCredit)
@@ -376,6 +375,21 @@ export default function TransportBookingApp() {
     intercity: t.requestIntercity,
     other: t.requestOther,
   })[requestType] ?? t.requestOther
+  const updateCustomerTip = (rate: number) => {
+    if (!activeBooking) return
+    const tipRate = Math.min(100, Math.max(0, rate))
+    const tipAmount = Math.round((activeBooking.subtotal * tipRate / 100 + Number.EPSILON) * 100) / 100
+    const serviceTotal = activeBooking.subtotal + activeBooking.gst + activeBooking.qst + tipAmount
+    const upfront = activeBooking.upfrontItemBudgetConfirmed ? activeBooking.upfrontItemBudgetReceived ?? activeBooking.budget : 0
+    const variance = calculateItemVariance(activeBooking.actualItemTotal ?? activeBooking.budget, upfront)
+    const finalDeliveryBill = activeBooking.service === "shop" ? calculateFinalDeliveryBill(serviceTotal, variance) : serviceTotal
+    const cashDue = activeBooking.service === "shop"
+      ? Math.max(0, finalDeliveryBill - (activeBooking.salonDepositConfirmed ? activeBooking.salonDepositReceived ?? 0 : 0))
+      : Math.max(0, activeBooking.cashDue - activeBooking.tipAmount + tipAmount)
+    const updated = { tipRate, tipAmount, finalDeliveryBill, cashDue }
+    updateBooking(activeBooking.id, updated)
+    setActiveBooking({ ...activeBooking, ...updated })
+  }
   const persistConfirmedBooking = () => {
     const bookingId = crypto.randomUUID()
     const customType = customRequestDraft?.requestType
@@ -398,8 +412,8 @@ export default function TransportBookingApp() {
       subtotal,
       gst: gstAmount,
       qst: qstAmount,
-      tipRate,
-      tipAmount,
+      tipRate: 0,
+      tipAmount: 0,
       cashDue,
       actualItemTotal: undefined,
       upfrontItemBudgetReceived: service === "shop" && guarantee === "interac" ? budget : service === "shop" && guarantee === "salon_cash" && salonItemBudgetSelected ? budget : 0,
@@ -463,7 +477,7 @@ export default function TransportBookingApp() {
                 <label className={`guarantee-card${guarantee === "interac" ? " selected" : ""}`}><input type="radio" name="guarantee" value="interac" checked={guarantee === "interac"} onChange={() => void changeGuarantee("interac")} disabled={!interacEligible}/><span><strong>{t.interac}</strong><span>{t.interacDesc}</span>{!interacEligible && <span className="option-hint">{t.interacUnavailable}</span>}</span></label>
                 <label className={`guarantee-card${guarantee === "salon_cash" ? " selected" : ""}`}><input type="radio" name="guarantee" value="salon_cash" checked={guarantee === "salon_cash"} onChange={() => void changeGuarantee("salon_cash")}/><span><strong>{salonText.salonOption}</strong><span>{salonText.salonDescription}</span></span></label>
               </div>
-              {guarantee === "hold" && (holdDetails ? <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div> : <CardHoldForm service={service} pickup={pickup} dropoff={dropoff} language={language} distanceKm={distanceKm} durationMinutes={durationMinutes} fuelPrice={fuelPrice} helpLoading={helpLoading} budget={budget} tipRate={tipRate} labels={{ prepareHold: extra.prepareHold, authorizeHold: extra.authorizeHold, holdProcessing: extra.holdProcessing, holdReady: extra.holdReady, holdError: extra.holdError, holdAmount: extra.holdAmount, cardSecurityNote: extra.cardSecurityNote }} onPrepared={() => setHoldQuoteLocked(true)} onAuthorized={details => { setHoldDetails(details); setHoldReleased(false); notify(extra.holdReady) }}/>) }
+              {guarantee === "hold" && (holdDetails ? <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div> : <CardHoldForm service={service} pickup={pickup} dropoff={dropoff} language={language} distanceKm={distanceKm} durationMinutes={durationMinutes} fuelPrice={fuelPrice} helpLoading={helpLoading} budget={budget} tipRate={0} labels={{ prepareHold: extra.prepareHold, authorizeHold: extra.authorizeHold, holdProcessing: extra.holdProcessing, holdReady: extra.holdReady, holdError: extra.holdError, holdAmount: extra.holdAmount, cardSecurityNote: extra.cardSecurityNote }} onPrepared={() => setHoldQuoteLocked(true)} onAuthorized={details => { setHoldDetails(details); setHoldReleased(false); notify(extra.holdReady) }}/>) }
               {guarantee === "salon_cash" && <section className="salon-deposit-panel" aria-label={salonText.salonTitle}>
                 <div className="salon-deposit-heading"><MapPin size={16}/><strong>{salonText.salonTitle}</strong></div>
                 <address>{salonDropoffSettings.address}<span>{salonText.walkNote}</span></address>
@@ -472,13 +486,9 @@ export default function TransportBookingApp() {
                 {service === "shop" && <><label className="salon-item-budget-toggle"><input type="checkbox" checked={salonItemBudgetSelected} onChange={event => setSalonItemBudgetSelected(event.target.checked)}/><span>{salonText.itemBudgetToggle}</span></label><div className="salon-deposit-amount"><span>{salonText.itemBudgetLabel}</span><strong>{salonItemBudgetSelected ? formatHoldCurrency(budget, language) : formatHoldCurrency(0, language)}</strong></div></>}
               </section>}
               {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
-              <div className="fare-adjustments">
-                <div className="tip-control"><span className="tip-control-label">{t.tip}</span><div className="tip-presets" role="group" aria-label={t.tip}>{[0, 5, 10, 15].map(rate => <button type="button" key={rate} className={tipRate === rate ? "active" : ""} aria-pressed={tipRate === rate} onClick={() => setTipRate(rate)} disabled={quoteLocked}>{rate}%</button>)}</div><label className={`fare-adjustment-field${![0, 5, 10, 15].includes(tipRate) ? " is-custom-active" : ""}`}><span>{t.customPercent}</span><span className="percent-input"><input aria-label={`${t.tip} ${t.customPercent}`} type="number" min="0" max="100" step="0.01" value={tipRate} disabled={quoteLocked} onChange={event => setTipRate(Math.min(100, Math.max(0, Number(event.target.value) || 0)))}/><span>%</span></span></label><small className="tip-cash-note">{t.tipCashNote}</small></div>
-              </div>
               <div className="summary-line"><span>{t.subtotal}</span><strong>${subtotal.toFixed(2)} CAD</strong></div>
               <div className="summary-line"><span>{gstLabel}</span><strong>${gstAmount.toFixed(2)} CAD</strong></div>
               <div className="summary-line"><span>{qstLabel}</span><strong>${qstAmount.toFixed(2)} CAD</strong></div>
-              <div className="summary-line"><span>{t.tip} · {tipRate}%</span><strong>${tipAmount.toFixed(2)} CAD</strong></div>
               <div className="summary-line fare-grand-total"><span>{t.estimatedTotal}</span><strong>${estimatedTotal.toFixed(2)} CAD</strong></div>
             </section>
             <button ref={customRequestButtonRef} className="custom-request-button" type="button" disabled={quoteLocked} onClick={() => setCustomRequestOpen(true)}><span>{t.customRequest}</span><ArrowRight size={16}/></button>
@@ -522,6 +532,7 @@ export default function TransportBookingApp() {
         <div className="confirm-details"><div className="detail-box"><span>{t.service}</span><strong>{t[service]}</strong></div><div className="detail-box"><span>{service === "shop" ? t.deliveryAddress : t.route}</span><strong>{service === "shop" ? dropoff : `${pickup} → ${dropoff}`}</strong></div><div className="detail-box"><span>{t.eta}</span><strong>{dateLabel} · {timeLabel}</strong></div></div>
         {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
         {activeBooking?.driverPromoDiscount ? <div className="summary-line promo-discount-row"><span>{t.driverPromoDiscount}</span><strong>−{formatSettlementMoney(activeBooking.driverPromoDiscount, language)}</strong></div> : null}
+        {status === 2 && activeBooking && <div className="fare-adjustments"><div className="tip-control"><span className="tip-control-label">{t.tip}</span><div className="tip-presets" role="group" aria-label={t.tip}>{[0, 5, 10, 15].map(rate => <button type="button" key={rate} className={activeBooking.tipRate === rate ? "active" : ""} aria-pressed={activeBooking.tipRate === rate} onClick={() => updateCustomerTip(rate)}>{rate}%</button>)}</div><label className={`fare-adjustment-field${![0, 5, 10, 15].includes(activeBooking.tipRate) ? " is-custom-active" : ""}`}><span>{t.customPercent}</span><span className="percent-input"><input aria-label={`${t.tip} ${t.customPercent}`} type="number" min="0" max="100" step="0.01" value={activeBooking.tipRate} onChange={event => updateCustomerTip(Number(event.target.value) || 0)}/><span>%</span></span></label><small className="tip-cash-note">{t.tipCashNote}</small></div></div>}
         <div className="confirm-amount"><span>{guarantee === "salon_cash" && activeBooking?.salonDepositConfirmed ? salonText.cashDueAfterDeposit : t.due}<br/><small>{language === "FR" ? "À payer à la fin du service" : language === "VI" ? "Thanh toán sau khi hoàn tất" : "Payable at service completion"}</small></span><strong>{service === "shop" ? formatSettlementMoney(customerFinalBillDue, language) : formatSettlementMoney(customerCashDue, language)}</strong></div>
         {guarantee === "salon_cash" && activeBooking && <section className="salon-confirmation-receipt" aria-label={salonText.salonTitle}>
           <div className="salon-deposit-heading"><MapPin size={16}/><strong>{salonText.salonTitle}</strong></div>

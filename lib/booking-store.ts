@@ -85,6 +85,24 @@ export type StoredBooking = {
 
 const STORAGE_KEY = "youber-bookings-v1"
 export const BOOKINGS_UPDATED_EVENT = "youber-bookings-updated"
+export const DISPATCH_SETTINGS_KEY = "youber-dispatch-calendar-v2"
+export const DISPATCH_SETTINGS_UPDATED_EVENT = "youber-dispatch-settings-updated"
+
+export type DayAvailabilitySettings = { hasAssistant: boolean }
+export type DispatchAvailabilitySettings = { staffByDate: Record<string, DayAvailabilitySettings> }
+
+export function readDispatchAvailabilitySettings(): DispatchAvailabilitySettings {
+  try {
+    const stored = window.localStorage.getItem(DISPATCH_SETTINGS_KEY)
+    if (!stored) return { staffByDate: {} }
+    const parsed: unknown = JSON.parse(stored)
+    if (!parsed || typeof parsed !== "object") return { staffByDate: {} }
+    const staffByDate = (parsed as Partial<DispatchAvailabilitySettings>).staffByDate
+    return staffByDate && typeof staffByDate === "object" ? { staffByDate } : { staffByDate: {} }
+  } catch {
+    return { staffByDate: {} }
+  }
+}
 
 export function readBookings(): StoredBooking[] {
   try {

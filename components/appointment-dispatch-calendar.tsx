@@ -6,13 +6,14 @@ import { updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/bo
 
 type Language = "EN" | "FR" | "VI"
 type DayStaff = { driver: string; assistant: string; hasAssistant: boolean }
-type ScheduleSettings = { staffByDate: Record<string, DayStaff>; evening: boolean }
+type TimeRange = "full" | "morning" | "afternoon"
+type ScheduleSettings = { staffByDate: Record<string, DayStaff>; timeRange: TimeRange }
 type Props = { language: Language; bookings: StoredBooking[]; onBookingsChange: (bookings: StoredBooking[]) => void; onStatusChange: (booking: StoredBooking, status: DispatchStatus) => void; actionError: string | null }
 
 const COPY = {
-  EN: { title: "Appointments", subtitle: "Driver and assistant coverage by day", day: "Day", week: "Week", all: "All", primary: "Driver", assistant: "Assistant", unassigned: "Unassigned", driverName: "Driver name", assistantName: "Assistant name", withAssistant: "Assistant on duty", noAppointments: "No appointments", pending: "Pending", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", conflict: "Time conflict", capacity: "Slot full", conflictDetail: "Driver-only day: another order is already scheduled in this hour.", capacityDetail: "Up to four shopper orders can share this hour with an assistant.", customer: "Customer", service: "Service", prev: "Previous week", next: "Next week", today: "Today", extend: "Show afternoon & evening", collapse: "Show morning only", morning: "Morning · 12 AM–12 PM", afternoon: "Afternoon & evening · 1–11 PM", route: "Route", noDriver: "Set a driver", shopper: "Personal shopper", cargo: "Cargo", noSlot: "No appointments in this hour", assignment: "Assigned to", move: "Move", drag: "Drag to reschedule", cancelMove: "Cancel move", selectMove: "Select an appointment, then choose a destination time.", moved: "Appointment moved.", moveConflict: "This time is already occupied on a driver-only day.", moveCapacity: "An assistant day can group up to four shopper bookings per hour.", dateFormat: "en-CA" },
-  FR: { title: "Rendez-vous", subtitle: "Chauffeur et adjoint par journée", day: "Jour", week: "Semaine", all: "Tous", primary: "Chauffeur", assistant: "Adjoint", unassigned: "Sans attribution", driverName: "Nom du chauffeur", assistantName: "Nom de l’adjoint", withAssistant: "Adjoint de service", noAppointments: "Aucun rendez-vous", pending: "En attente", assigned: "Attribué", confirmed: "Attribué", in_progress: "En cours", completed: "Terminé", status: "État de la réservation", conflict: "Conflit d’horaire", capacity: "Créneau complet", conflictDetail: "Sans adjoint, une autre course est déjà prévue à cette heure.", capacityDetail: "Jusqu’à quatre achats personnels peuvent partager cette heure avec un adjoint.", customer: "Client", service: "Service", prev: "Semaine précédente", next: "Semaine suivante", today: "Aujourd’hui", extend: "Afficher l’après-midi et le soir", collapse: "Afficher le matin seulement", morning: "Matin · 0 h–12 h", afternoon: "Après-midi et soir · 13 h–23 h", route: "Itinéraire", noDriver: "Choisir un chauffeur", shopper: "Achats personnels", cargo: "Cargo", noSlot: "Aucun rendez-vous à cette heure", assignment: "Attribué à", move: "Déplacer", drag: "Glisser pour déplacer", cancelMove: "Annuler le déplacement", selectMove: "Sélectionnez un rendez-vous, puis une heure de destination.", moved: "Rendez-vous déplacé.", moveConflict: "Ce créneau est déjà occupé lors d’une journée sans adjoint.", moveCapacity: "Avec un adjoint, jusqu’à quatre achats personnels peuvent partager l’heure.", dateFormat: "fr-CA" },
-  VI: { title: "Lịch hẹn", subtitle: "Phân ca tài xế và trợ lý theo ngày", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế", assistant: "Trợ lý", unassigned: "Chưa gán", driverName: "Tên tài xế", assistantName: "Tên trợ lý", withAssistant: "Có trợ lý trực", noAppointments: "Không có lịch hẹn", pending: "Chờ xử lý", assigned: "Đã phân công", confirmed: "Đã phân công", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", conflict: "Trùng khung giờ", capacity: "Khung giờ đã đầy", conflictDetail: "Ngày chỉ có tài xế: đã có đơn khác trong cùng giờ.", capacityDetail: "Ngày có trợ lý nhận tối đa bốn đơn mua hộ cùng khung giờ.", customer: "Khách hàng", service: "Dịch vụ", prev: "Tuần trước", next: "Tuần sau", today: "Hôm nay", extend: "Mở rộng chiều và tối", collapse: "Chỉ hiển thị buổi sáng", morning: "Buổi sáng · 12 giờ đêm–12 giờ trưa", afternoon: "Chiều và tối · 1–11 giờ", route: "Lộ trình", noDriver: "Chọn tài xế", shopper: "Mua sắm hộ", cargo: "Chuyển hàng", noSlot: "Không có lịch trong giờ này", assignment: "Người phụ trách", move: "Dời lịch", drag: "Kéo để dời lịch", cancelMove: "Hủy dời lịch", selectMove: "Chọn lịch hẹn, sau đó chọn ngày giờ muốn chuyển đến.", moved: "Đã dời lịch hẹn.", moveConflict: "Khung giờ này đã có đơn trong ngày chỉ có tài xế.", moveCapacity: "Ngày có trợ lý có thể gom tối đa bốn đơn mua hộ mỗi giờ.", dateFormat: "vi-VN" },
+  EN: { title: "Appointments", subtitle: "Driver and assistant coverage by day", day: "Day", week: "Week", all: "All", primary: "Driver", assistant: "Assistant", unassigned: "Unassigned", driverName: "Driver name", assistantName: "Assistant name", withAssistant: "Assistant on duty", noAppointments: "No appointments", pending: "Pending", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", conflict: "Time conflict", capacity: "Slot full", conflictDetail: "Driver-only day: another order is already scheduled in this hour.", capacityDetail: "Up to four shopper orders can share this hour with an assistant.", customer: "Customer", service: "Service", prev: "Previous week", next: "Next week", today: "Today", hoursFilter: "Hours", fullDay: "Full day (12 AM – 11 PM)", morningOnly: "Morning (12 AM – 12 PM)", afternoonOnly: "Afternoon / Evening (1 PM – 11 PM)", morning: "Morning · 12 AM–12 PM", afternoon: "Afternoon & evening · 1–11 PM", route: "Route", noDriver: "Set a driver", shopper: "Personal shopper", cargo: "Cargo", noSlot: "No appointments in this hour", assignment: "Assigned to", move: "Move", drag: "Drag to reschedule", cancelMove: "Cancel move", selectMove: "Select an appointment, then choose a destination time.", moved: "Appointment moved.", moveConflict: "This time is already occupied on a driver-only day.", moveCapacity: "An assistant day can group up to four shopper bookings per hour.", dateFormat: "en-CA" },
+  FR: { title: "Rendez-vous", subtitle: "Chauffeur et adjoint par journée", day: "Jour", week: "Semaine", all: "Tous", primary: "Chauffeur", assistant: "Adjoint", unassigned: "Sans attribution", driverName: "Nom du chauffeur", assistantName: "Nom de l’adjoint", withAssistant: "Adjoint de service", noAppointments: "Aucun rendez-vous", pending: "En attente", assigned: "Attribué", confirmed: "Attribué", in_progress: "En cours", completed: "Terminé", status: "État de la réservation", conflict: "Conflit d’horaire", capacity: "Créneau complet", conflictDetail: "Sans adjoint, une autre course est déjà prévue à cette heure.", capacityDetail: "Jusqu’à quatre achats personnels peuvent partager cette heure avec un adjoint.", customer: "Client", service: "Service", prev: "Semaine précédente", next: "Semaine suivante", today: "Aujourd’hui", hoursFilter: "Plage horaire", fullDay: "Journée complète (0 h–23 h)", morningOnly: "Matin (0 h–12 h)", afternoonOnly: "Après-midi / soir (13 h–23 h)", morning: "Matin · 0 h–12 h", afternoon: "Après-midi et soir · 13 h–23 h", route: "Itinéraire", noDriver: "Choisir un chauffeur", shopper: "Achats personnels", cargo: "Cargo", noSlot: "Aucun rendez-vous à cette heure", assignment: "Attribué à", move: "Déplacer", drag: "Glisser pour déplacer", cancelMove: "Annuler le déplacement", selectMove: "Sélectionnez un rendez-vous, puis une heure de destination.", moved: "Rendez-vous déplacé.", moveConflict: "Ce créneau est déjà occupé lors d’une journée sans adjoint.", moveCapacity: "Avec un adjoint, jusqu’à quatre achats personnels peuvent partager l’heure.", dateFormat: "fr-CA" },
+  VI: { title: "Lịch hẹn", subtitle: "Phân ca tài xế và trợ lý theo ngày", day: "Ngày", week: "Tuần", all: "Tất cả", primary: "Tài xế", assistant: "Trợ lý", unassigned: "Chưa gán", driverName: "Tên tài xế", assistantName: "Tên trợ lý", withAssistant: "Có trợ lý trực", noAppointments: "Không có lịch hẹn", pending: "Chờ xử lý", assigned: "Đã phân công", confirmed: "Đã phân công", in_progress: "Đang thực hiện", completed: "Hoàn tất", status: "Trạng thái đơn", conflict: "Trùng khung giờ", capacity: "Khung giờ đã đầy", conflictDetail: "Ngày chỉ có tài xế: đã có đơn khác trong cùng giờ.", capacityDetail: "Ngày có trợ lý nhận tối đa bốn đơn mua hộ cùng khung giờ.", customer: "Khách hàng", service: "Dịch vụ", prev: "Tuần trước", next: "Tuần sau", today: "Hôm nay", hoursFilter: "Khung giờ", fullDay: "Cả ngày (12 giờ đêm–11 giờ đêm)", morningOnly: "Buổi sáng (12 giờ đêm–12 giờ trưa)", afternoonOnly: "Chiều / tối (1–11 giờ tối)", morning: "Buổi sáng · 12 giờ đêm–12 giờ trưa", afternoon: "Chiều và tối · 1–11 giờ", route: "Lộ trình", noDriver: "Chọn tài xế", shopper: "Mua sắm hộ", cargo: "Chuyển hàng", noSlot: "Không có lịch trong giờ này", assignment: "Người phụ trách", move: "Dời lịch", drag: "Kéo để dời lịch", cancelMove: "Hủy dời lịch", selectMove: "Chọn lịch hẹn, sau đó chọn ngày giờ muốn chuyển đến.", moved: "Đã dời lịch hẹn.", moveConflict: "Khung giờ này đã có đơn trong ngày chỉ có tài xế.", moveCapacity: "Ngày có trợ lý có thể gom tối đa bốn đơn mua hộ mỗi giờ.", dateFormat: "vi-VN" },
 } satisfies Record<Language, Record<string, string>>
 
 const SETTINGS_KEY = "youber-dispatch-calendar-v2"
@@ -30,7 +31,7 @@ const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.di
 
 export function AppointmentDispatchCalendar({ language, bookings, onBookingsChange, onStatusChange, actionError }: Props) {
   const t = COPY[language]
-  const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, evening: false })
+  const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, timeRange: "full" })
   const [view, setView] = useState<"day" | "week">("week")
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null)
@@ -42,8 +43,12 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(SETTINGS_KEY)
-      if (stored) setSettings({ staffByDate: {}, evening: false, ...JSON.parse(stored) })
-    } catch { setSettings({ staffByDate: {}, evening: false }) }
+      if (stored) {
+        const parsed = JSON.parse(stored) as Partial<ScheduleSettings>
+        const timeRange = parsed.timeRange === "morning" || parsed.timeRange === "afternoon" ? parsed.timeRange : "full"
+        setSettings({ staffByDate: parsed.staffByDate && typeof parsed.staffByDate === "object" ? parsed.staffByDate : {}, timeRange })
+      }
+    } catch { setSettings({ staffByDate: {}, timeRange: "full" }) }
   }, [])
 
   const saveSettings = (next: ScheduleSettings) => {
@@ -56,7 +61,11 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   const weekdayFormatter = new Intl.DateTimeFormat(t.dateFormat, { weekday: "short" })
   const dayNumberFormatter = new Intl.DateTimeFormat("en-CA", { day: "2-digit" })
   const monthFormatter = new Intl.DateTimeFormat(t.dateFormat, { month: "long", year: "numeric" })
-  const hours = Array.from({ length: settings.evening ? 24 : 13 }, (_, index) => index)
+  const hours = settings.timeRange === "morning"
+    ? Array.from({ length: 13 }, (_, index) => index)
+    : settings.timeRange === "afternoon"
+      ? Array.from({ length: 11 }, (_, index) => index + 13)
+      : Array.from({ length: 24 }, (_, index) => index)
   const activeBookings = bookings.filter(booking => booking.status !== "cancelled")
   const rangeTitle = monthFormatter.format(startDate)
   const moveRange = (amount: number) => setSelectedDate(dateKey(addDays(startDate, amount * (view === "week" ? 7 : 1))))
@@ -124,14 +133,12 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   return <section className="appointment-calendar square-calendar" aria-labelledby="appointment-calendar-title">
     <div className="square-calendar-heading">
       <div className="square-calendar-spacer" />
-      <div className="square-calendar-title"><span className="section-kicker">{t.title}</span><h2 id="appointment-calendar-title">{rangeTitle}</h2></div>
       <div className="appointment-view-toggle" role="group" aria-label={t.title}>{(["day", "week"] as const).map(item => <button key={item} type="button" className={view === item ? "active" : ""} aria-pressed={view === item} onClick={() => setView(item)}>{t[item]}</button>)}</div>
     </div>
     <div className="square-calendar-toolbar">
       <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
       <div className="calendar-toolbar-actions">
         {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
-        <button className="calendar-hours-toggle" type="button" aria-expanded={settings.evening} onClick={() => saveSettings({ ...settings, evening: !settings.evening })}>{settings.evening ? t.collapse : t.extend}</button>
       </div>
     </div>
     {moveMode && <p className="calendar-move-hint" role="status">{t.selectMove}</p>}
@@ -139,6 +146,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
     <div className="calendar-scroll" role="region" aria-label={t.title} tabIndex={0}>
       <div className={`calendar-grid${view === "day" ? " is-day-view" : ""}`} style={{ "--calendar-columns": dates.length } as React.CSSProperties}>
+        <div className="calendar-month-head"><h2 id="appointment-calendar-title">{rangeTitle}</h2><label className="calendar-time-filter"><span>{t.hoursFilter}</span><select value={settings.timeRange} onChange={event => saveSettings({ ...settings, timeRange: event.target.value as TimeRange })}><option value="full">{t.fullDay}</option><option value="morning">{t.morningOnly}</option><option value="afternoon">{t.afternoonOnly}</option></select></label></div>
         <div className="calendar-corner" aria-hidden="true"><CalendarDays size={15}/></div>
         {dates.map(date => {
           const key = dateKey(date)
@@ -181,6 +189,6 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
         </div>)}
       </div>
     </div>
-    <p className="calendar-legend"><span className="calendar-legend-dot"/> {t.shopper}<span className="calendar-legend-note">{settings.evening ? t.afternoon : t.morning}</span></p>
+    <p className="calendar-legend"><span className="calendar-legend-dot"/> {t.shopper}<span className="calendar-legend-note">{settings.timeRange === "morning" ? t.morning : settings.timeRange === "afternoon" ? t.afternoon : t.fullDay}</span></p>
   </section>
 }

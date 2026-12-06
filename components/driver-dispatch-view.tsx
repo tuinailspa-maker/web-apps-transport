@@ -118,6 +118,22 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
     }))
   }
 
+  const updateTip = (booking: StoredBooking, rate: number) => {
+    const tipRate = Math.min(100, Math.max(0, rate))
+    const tipAmount = roundCurrency(booking.subtotal * tipRate / 100)
+    const serviceTotal = booking.subtotal + booking.gst + booking.qst + tipAmount
+    const upfront = booking.upfrontItemBudgetConfirmed ? booking.upfrontItemBudgetReceived ?? booking.budget : 0
+    const variance = calculateItemVariance(booking.actualItemTotal ?? booking.budget, upfront)
+    const finalDeliveryBill = booking.service === "shop" ? calculateFinalDeliveryBill(serviceTotal, variance) : serviceTotal
+    const salonCredit = booking.guarantee === "salon_cash" && booking.salonDepositConfirmed ? booking.salonDepositReceived ?? 0 : 0
+    const cashDue = booking.service === "shop"
+      ? Math.max(0, finalDeliveryBill - salonCredit)
+      : Math.max(0, booking.cashDue - booking.tipAmount + tipAmount)
+    setBookings(updateBooking(booking.id, { tipRate, tipAmount, finalDeliveryBill, cashDue }))
+  }
+
+  const renderCompletionTip = (booking: StoredBooking) => booking.status === "in_progress" ? <div className="fare-adjustments"><div className="tip-control"><span className="tip-control-label">{t.tip}</span><div className="tip-presets" role="group" aria-label={t.tip}>{[0, 5, 10, 15].map(rate => <button type="button" key={rate} className={booking.tipRate === rate ? "active" : ""} aria-pressed={booking.tipRate === rate} onClick={() => updateTip(booking, rate)}>{rate}%</button>)}</div><label className={`fare-adjustment-field${![0, 5, 10, 15].includes(booking.tipRate) ? " is-custom-active" : ""}`}><span>{language === "FR" ? "% personnalisé" : language === "VI" ? "% tùy chỉnh" : "Custom %"}</span><span className="percent-input"><input aria-label={`${t.tip} ${language === "FR" ? "% personnalisé" : language === "VI" ? "% tùy chỉnh" : "Custom %"}`} type="number" min="0" max="100" step="0.01" value={booking.tipRate} onChange={event => updateTip(booking, Number(event.target.value) || 0)}/><span>%</span></span></label><small className="tip-cash-note">{language === "FR" ? "Le pourboire est facultatif et ajouté au montant comptant final." : language === "VI" ? "Tiền boa không bắt buộc và được cộng vào số tiền mặt cuối cùng." : "Tip is optional and added to the final cash due."}</small></div></div> : null
+
   const updateShopperSettlement = (booking: StoredBooking, updates: Partial<StoredBooking>) => {
     const confirmed = updates.upfrontItemBudgetConfirmed ?? booking.upfrontItemBudgetConfirmed ?? booking.guarantee === "interac"
     const upfrontAmount = confirmed ? updates.upfrontItemBudgetReceived ?? booking.upfrontItemBudgetReceived ?? booking.budget : 0
@@ -288,6 +304,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
               <label>{settlement.upfrontBudgetReceived}<input type="number" min="0" step="0.01" inputMode="decimal" disabled={!upfrontConfirmed} value={upfrontConfirmed ? booking.upfrontItemBudgetReceived ?? booking.budget : 0} onChange={event => updateShopperSettlement(booking, { upfrontItemBudgetReceived: Number(event.target.value) || 0 })}/></label>
               <label>{settlement.receiptNote}<textarea value={booking.receiptNote ?? ""} placeholder={settlement.receiptPlaceholder} onChange={event => updateShopperSettlement(booking, { receiptNote: event.target.value })}/></label>
             </div>
+            {renderCompletionTip(booking)}
             <div className="settlement-summary">
               {booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{formatSettlementMoney(booking.promoDiscount, language)}</strong></div> : null}
               <div><span>{settlement.serviceAfterTax}</span><strong>{formatSettlementMoney(serviceTotal, language)}</strong></div>
@@ -299,7 +316,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
             </div>
             {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}
             <ItemAdvanceReceipt booking={booking} language={language} actualItemTotal={hasActualItemTotal ? actualItemTotal : undefined} serviceTotal={serviceTotal} itemVariance={itemVariance} finalDeliveryBill={finalDeliveryBill} cashDueAfterSalonDeposit={cashDueAfterSalonDeposit} />
-          </section> : <div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div><div><span>{t.tip} ({booking.tipRate}%)</span><strong>{money(booking.tipAmount)}</strong></div>{booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{money(booking.promoDiscount)}</strong></div> : null}<div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div>}
+          </section> : <>{renderCompletionTip(booking)}<div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div>{booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{money(booking.promoDiscount)}</strong></div> : null}<div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div></>}
           {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
           {booking.status === "in_progress" && booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="status">{settlement.actualRequired}</p>}
           {actionError && actionErrorBookingId === booking.id && <p className="form-error" role="alert">{actionError}</p>}

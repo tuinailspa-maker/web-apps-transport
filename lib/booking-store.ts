@@ -1,8 +1,40 @@
 import type { DriverPromotion } from "@/lib/booking-pricing"
 
 export type BookingStatus = "pending" | "confirmed" | "in_progress" | "completed" | "cancelled"
-export type GuaranteeType = "cash" | "hold" | "interac"
+export type GuaranteeType = "cash" | "hold" | "interac" | "salon_cash"
 export type HoldStatus = "none" | "authorized" | "deposit_selected" | "release_pending" | "released" | "captured" | "test_skipped"
+export type SalonDropoffSettings = { address: string; hours: string; contactPhone: string }
+
+export const DEFAULT_SALON_DROPOFF_SETTINGS: SalonDropoffSettings = {
+  address: "1570 Rue Saint-Timothée, Montréal, QC H2L 3N9",
+  hours: "By appointment",
+  contactPhone: "",
+}
+
+const SALON_DROPOFF_SETTINGS_KEY = "youber-salon-dropoff-settings-v1"
+export const SALON_DROPOFF_SETTINGS_UPDATED_EVENT = "youber-salon-dropoff-settings-updated"
+
+export function readSalonDropoffSettings(): SalonDropoffSettings {
+  try {
+    const stored = window.localStorage.getItem(SALON_DROPOFF_SETTINGS_KEY)
+    if (!stored) return DEFAULT_SALON_DROPOFF_SETTINGS
+    const parsed: unknown = JSON.parse(stored)
+    if (!parsed || typeof parsed !== "object") return DEFAULT_SALON_DROPOFF_SETTINGS
+    const settings = parsed as Partial<SalonDropoffSettings>
+    return {
+      address: typeof settings.address === "string" && settings.address.trim() ? settings.address : DEFAULT_SALON_DROPOFF_SETTINGS.address,
+      hours: typeof settings.hours === "string" && settings.hours.trim() ? settings.hours : DEFAULT_SALON_DROPOFF_SETTINGS.hours,
+      contactPhone: typeof settings.contactPhone === "string" ? settings.contactPhone : DEFAULT_SALON_DROPOFF_SETTINGS.contactPhone,
+    }
+  } catch {
+    return DEFAULT_SALON_DROPOFF_SETTINGS
+  }
+}
+
+export function saveSalonDropoffSettings(settings: SalonDropoffSettings) {
+  window.localStorage.setItem(SALON_DROPOFF_SETTINGS_KEY, JSON.stringify(settings))
+  window.dispatchEvent(new Event(SALON_DROPOFF_SETTINGS_UPDATED_EVENT))
+}
 export type DispatchStatus = "pending" | "assigned" | "in_progress" | "completed"
 
 export type StoredBooking = {
@@ -39,6 +71,11 @@ export type StoredBooking = {
   guarantee: GuaranteeType
   holdStatus: HoldStatus
   holdAmount: number
+  salonDepositAmount?: number
+  salonDepositReceived?: number
+  salonDepositConfirmed?: boolean
+  salonReceiptIssued?: boolean
+  salonReceiptIssuedAt?: string
   paymentIntentId?: string
   driverNote?: string
   assignedDriver?: "primary" | "assistant" | null

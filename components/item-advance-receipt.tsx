@@ -12,18 +12,19 @@ type Props = {
   serviceTotal: number
   finalDeliveryBill: number
   itemVariance: number
+  cashDueAfterSalonDeposit?: number
 }
 
 const labels = {
-  EN: { title: "Item Advance Receipt", id: "Booking ID", issued: "Receipt time", scheduled: "Pickup", estimated: "Estimated item budget", received: "Upfront item budget received", receivedYes: "Received", receivedNo: "Not received", reference: "Payment reference / note", noReference: "No reference added", actual: "Actual item total", pending: "Pending receipt", difference: "Item difference", service: "Service fee after tax & tip", discount: "Beta promo discount (BETA15)", driverPromoDiscount: "Driver promo discount", final: "Final delivery bill", copy: "Copy receipt", copied: "Copied", print: "Print / Save PDF", email: "Send by email", subject: "Item advance receipt" },
-  FR: { title: "Reçu d’avance pour les achats", id: "Nº de réservation", issued: "Date du reçu", scheduled: "Prise en charge", estimated: "Budget estimé des articles", received: "Budget des articles reçu à l’avance", receivedYes: "Reçu", receivedNo: "Non reçu", reference: "Référence de paiement / note", noReference: "Aucune référence ajoutée", actual: "Total réel des articles", pending: "Reçu en attente", difference: "Différence des achats", service: "Frais de service, taxes et pourboire", discount: "Rabais bêta (BETA15)", driverPromoDiscount: "Rabais appliqué par le chauffeur", final: "Facture finale à la livraison", copy: "Copier le reçu", copied: "Copié", print: "Imprimer / enregistrer PDF", email: "Envoyer par courriel", subject: "Reçu d’avance pour les achats" },
-  VI: { title: "Biên nhận tạm ứng tiền hàng", id: "Mã đặt lịch", issued: "Thời gian lập biên nhận", scheduled: "Thời gian đón", estimated: "Khoản tạm ứng dự kiến", received: "Tiền hàng đã nhận trước", receivedYes: "Đã nhận", receivedNo: "Chưa nhận", reference: "Mã tham chiếu / ghi chú thanh toán", noReference: "Chưa có ghi chú tham chiếu", actual: "Tiền hàng thực tế", pending: "Chưa có hóa đơn", difference: "Chênh lệch tiền hàng", service: "Phí dịch vụ sau thuế và tiền boa", discount: "Giảm giá beta (BETA15)", driverPromoDiscount: "Ưu đãi tài xế áp dụng", final: "Tổng bill cuối cùng khi giao hàng", copy: "Sao chép biên nhận", copied: "Đã sao chép", print: "In / Lưu PDF", email: "Gửi qua email", subject: "Biên nhận tạm ứng tiền hàng" },
+  EN: { title: "Item Advance Receipt", id: "Booking ID", issued: "Receipt time", scheduled: "Pickup", estimated: "Estimated item budget", received: "Upfront item budget received", receivedYes: "Received", receivedNo: "Not received", reference: "Payment reference / note", noReference: "No reference added", actual: "Actual item total", pending: "Pending receipt", difference: "Item difference", service: "Service fee after tax & tip", discount: "Beta promo discount (BETA15)", driverPromoDiscount: "Driver promo discount", final: "Final delivery bill", copy: "Copy receipt", copied: "Copied", print: "Print / Save PDF", email: "Send by email", subject: "Item advance receipt", salonDeposit: "Booking guarantee deposit received", cashDueAfterDeposit: "Cash due after booking deposit" },
+  FR: { title: "Reçu d’avance pour les achats", id: "Nº de réservation", issued: "Date du reçu", scheduled: "Prise en charge", estimated: "Budget estimé des articles", received: "Budget des articles reçu à l’avance", receivedYes: "Reçu", receivedNo: "Non reçu", reference: "Référence de paiement / note", noReference: "Aucune référence ajoutée", actual: "Total réel des articles", pending: "Reçu en attente", difference: "Différence des achats", service: "Frais de service, taxes et pourboire", discount: "Rabais bêta (BETA15)", driverPromoDiscount: "Rabais appliqué par le chauffeur", final: "Facture finale à la livraison", copy: "Copier le reçu", copied: "Copié", print: "Imprimer / enregistrer PDF", email: "Envoyer par courriel", subject: "Reçu d’avance pour les achats", salonDeposit: "Dépôt de réservation reçu", cashDueAfterDeposit: "Comptant dû après le dépôt" },
+  VI: { title: "Biên nhận tạm ứng tiền hàng", id: "Mã đặt lịch", issued: "Thời gian lập biên nhận", scheduled: "Thời gian đón", estimated: "Khoản tạm ứng dự kiến", received: "Tiền hàng đã nhận trước", receivedYes: "Đã nhận", receivedNo: "Chưa nhận", reference: "Mã tham chiếu / ghi chú thanh toán", noReference: "Chưa có ghi chú tham chiếu", actual: "Tiền hàng thực tế", pending: "Chưa có hóa đơn", difference: "Chênh lệch tiền hàng", service: "Phí dịch vụ sau thuế và tiền boa", discount: "Giảm giá beta (BETA15)", driverPromoDiscount: "Ưu đãi tài xế áp dụng", final: "Tổng bill cuối cùng khi giao hàng", copy: "Sao chép biên nhận", copied: "Đã sao chép", print: "In / Lưu PDF", email: "Gửi qua email", subject: "Biên nhận tạm ứng tiền hàng", salonDeposit: "Tiền guarantee giữ chỗ đã nhận", cashDueAfterDeposit: "Tiền mặt còn lại sau khi trừ guarantee" },
 } satisfies Record<SettlementLanguage, Record<string, string>>
 
-export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItemTotal, finalDeliveryBill, itemVariance }: Props) {
+export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItemTotal, finalDeliveryBill, itemVariance, cashDueAfterSalonDeposit = finalDeliveryBill }: Props) {
   const t = labels[language]
   const [copied, setCopied] = useState(false)
-  const receiptTime = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { dateStyle: "medium", timeStyle: "short" }).format(new Date(booking.createdAt))
+  const receiptTime = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { dateStyle: "medium", timeStyle: "short" }).format(new Date(booking.salonReceiptIssuedAt ?? booking.createdAt))
   const scheduledTime = `${booking.date} · ${booking.time}`
   const upfront = booking.upfrontItemBudgetConfirmed ? booking.upfrontItemBudgetReceived ?? booking.budget : 0
   const bookingCode = booking.id.slice(0, 8).toUpperCase()
@@ -37,6 +38,7 @@ export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItem
     `${t.scheduled}: ${scheduledTime}`,
     `${t.estimated}: ${amount(booking.budget)}`,
     `${t.received}: ${amount(upfront)} (${booking.upfrontItemBudgetConfirmed ? t.receivedYes : t.receivedNo})`,
+    ...(booking.guarantee === "salon_cash" ? [`${t.salonDeposit}: ${amount(booking.salonDepositConfirmed ? booking.salonDepositReceived ?? 0 : 0)}`, `${t.cashDueAfterDeposit}: ${amount(cashDueAfterSalonDeposit)}`] : []),
     `${t.reference}: ${reference}`,
     `${t.actual}: ${actualItemTotal === undefined ? t.pending : amount(actualItemTotal)}`,
       ...(booking.promoDiscount ? [`${t.discount}: −${amount(booking.promoDiscount)}`] : []),
@@ -68,13 +70,14 @@ export function ItemAdvanceReceipt({ booking, language, serviceTotal, actualItem
   }
 
   return <section className="item-receipt" aria-label={t.title}>
-    <div className="item-receipt-heading"><div><span className="section-kicker">{t.title}</span><strong>#{bookingCode}</strong></div><span className={`item-receipt-status${booking.upfrontItemBudgetConfirmed ? " received" : ""}`} role="status">{booking.upfrontItemBudgetConfirmed ? t.receivedYes : t.receivedNo}</span></div>
+    <div className="item-receipt-heading"><div><span className="section-kicker">{t.title}</span><strong>#{bookingCode}</strong></div><span className={`item-receipt-status${booking.salonReceiptIssued || booking.upfrontItemBudgetConfirmed ? " received" : ""}`} role="status">{booking.salonReceiptIssued ? (language === "FR" ? "Comptant reçu · reçu émis" : language === "VI" ? "Đã nhận tiền · đã xuất biên nhận" : "Cash received · receipt issued") : booking.upfrontItemBudgetConfirmed ? t.receivedYes : t.receivedNo}</span></div>
     <div className="item-receipt-details">
       <div><span>{t.id}</span><strong>#{bookingCode}</strong></div>
       <div><span>{t.issued}</span><strong>{receiptTime}</strong></div>
       <div><span>{t.scheduled}</span><strong>{scheduledTime}</strong></div>
       <div><span>{t.estimated}</span><strong>{amount(booking.budget)}</strong></div>
       <div><span>{t.received}</span><strong>{amount(upfront)}</strong></div>
+      {booking.guarantee === "salon_cash" && <><div><span>{t.salonDeposit}</span><strong>{amount(booking.salonDepositConfirmed ? booking.salonDepositReceived ?? 0 : 0)}</strong></div><div><span>{t.cashDueAfterDeposit}</span><strong>{amount(cashDueAfterSalonDeposit)}</strong></div></>}
       <div><span>{t.reference}</span><strong>{reference}</strong></div>
       <div><span>{t.actual}</span><strong>{actualItemTotal === undefined ? t.pending : amount(actualItemTotal)}</strong></div>
       {booking.promoDiscount ? <div><span>{t.discount}</span><strong>−{amount(booking.promoDiscount)}</strong></div> : null}

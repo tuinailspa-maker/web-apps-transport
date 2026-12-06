@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, CarFront, Check, Clock3, CreditCard, MapPin, PackageCheck, ShieldCheck, ShoppingBasket, Users, WalletCards, Clock4, Route } from "lucide-react"
 import { calculateBookingTotals, calculateServiceFare, formatHoldCurrency } from "@/lib/booking-pricing"
-import { BOOKINGS_UPDATED_EVENT, readBookings, saveBooking, type StoredBooking } from "@/lib/booking-store"
+import { BOOKINGS_UPDATED_EVENT, DEFAULT_SALON_DROPOFF_SETTINGS, readBookings, readSalonDropoffSettings, SALON_DROPOFF_SETTINGS_UPDATED_EVENT, saveBooking, saveSalonDropoffSettings, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney } from "@/lib/personal-shopper-settlement"
 import { BookingMap } from "@/components/booking-map"
 import { CardHoldForm } from "@/components/card-hold-form"
@@ -119,6 +119,12 @@ const extraCopy: Record<Language, T> = {
   },
 }
 
+const paymentCopy: Record<Language, { byAppointment: string; salonOption: string; salonDescription: string; salonTitle: string; walkNote: string; hours: string; contact: string; depositLabel: string; itemBudgetLabel: string; itemBudgetToggle: string; depositHint: string; receiptPending: string; receiptIssued: string; cashDueAfterDeposit: string; salonGuaranteeStatus: string; customSalonCash: string }> = {
+  EN: { byAppointment: "By appointment", salonOption: "In-person cash deposit & receipt (at salon)", salonDescription: "Bring cash to the salon and receive a receipt. The booking deposit is credited to your final cash balance.", salonTitle: "Salon cash drop-off · separate from your trip addresses", walkNote: "2 min walk from Berri-UQAM metro", hours: "Cash drop-off hours", contact: "Contact", depositLabel: "Booking guarantee deposit", itemBudgetLabel: "Upfront item budget", itemBudgetToggle: "I’ll also bring the estimated item budget", depositHint: "Suggested at 20% of the service estimate (minimum $25), like the card guarantee. You can adjust it.", receiptPending: "Receipt pending confirmation at the salon", receiptIssued: "Cash received · receipt issued", cashDueAfterDeposit: "Cash due after booking deposit", salonGuaranteeStatus: "Cash & receipt at salon", customSalonCash: "Cash deposit & receipt at salon" },
+  FR: { byAppointment: "Sur rendez-vous", salonOption: "Dépôt en argent comptant et reçu en personne (au salon)", salonDescription: "Apportez l’argent comptant au salon pour recevoir un reçu. Le dépôt de réservation sera déduit du solde comptant final.", salonTitle: "Dépôt comptant au salon · distinct des adresses du trajet", walkNote: "À 2 min à pied du métro Berri-UQAM", hours: "Heures de dépôt comptant", contact: "Contact", depositLabel: "Dépôt de garantie de réservation", itemBudgetLabel: "Budget d’achats à l’avance", itemBudgetToggle: "J’apporterai aussi le budget estimé des achats", depositHint: "Suggestion : 20 % du service estimé (minimum 25 $), comme la garantie par carte. Modifiable.", receiptPending: "Reçu en attente de confirmation au salon", receiptIssued: "Comptant reçu · reçu émis", cashDueAfterDeposit: "Solde comptant après le dépôt", salonGuaranteeStatus: "Comptant et reçu au salon", customSalonCash: "Dépôt comptant et reçu au salon" },
+  VI: { byAppointment: "Theo lịch hẹn", salonOption: "Đưa tiền mặt trước & nhận biên nhận tại tiệm", salonDescription: "Mang tiền mặt đến tiệm để nhận biên nhận. Tiền guarantee đặt chỗ sẽ được trừ vào số tiền mặt còn lại.", salonTitle: "Địa điểm nộp tiền tại tiệm · tách biệt địa chỉ chuyến đi", walkNote: "Cách ga metro Berri-UQAM 2 phút đi bộ", hours: "Giờ nhận tiền mặt", contact: "Liên hệ", depositLabel: "Tiền guarantee giữ chỗ", itemBudgetLabel: "Tiền đi chợ tạm ứng", itemBudgetToggle: "Tôi cũng sẽ nộp ngân sách mua hàng ước tính", depositHint: "Gợi ý bằng 20% phí dịch vụ ước tính (tối thiểu $25), theo cách tính giữ thẻ. Có thể chỉnh sửa.", receiptPending: "Đang chờ tiệm xác nhận biên nhận", receiptIssued: "Đã nhận tiền mặt · đã xuất biên nhận", cashDueAfterDeposit: "Tiền mặt còn lại sau khi trừ tiền guarantee", salonGuaranteeStatus: "Tiền mặt & biên nhận tại tiệm", customSalonCash: "Đặt cọc tiền mặt & nhận biên nhận tại tiệm" },
+}
+
 const fuelPriceStorageKey = "youber-fuel-price-cad-per-litre"
 const fuelPriceUpdatedEvent = "youber-fuel-price-updated"
 
@@ -132,10 +138,13 @@ export default function TransportBookingApp() {
   const [service, setService] = useState<Service>("cargo")
   const [step, setStep] = useState(1)
   const [admin, setAdmin] = useState(false)
+  const [salonDropoffSettings, setSalonDropoffSettings] = useState<SalonDropoffSettings>(DEFAULT_SALON_DROPOFF_SETTINGS)
+  const [salonDepositAmount, setSalonDepositAmount] = useState<number | null>(null)
+  const [salonItemBudgetSelected, setSalonItemBudgetSelected] = useState(true)
   const [booking, setBooking] = useState(false)
   const [activeBooking, setActiveBooking] = useState<StoredBooking | null>(null)
   const [status, setStatus] = useState(0)
-  const [guarantee, setGuarantee] = useState<"cash" | "hold" | "interac">("cash")
+  const [guarantee, setGuarantee] = useState<"cash" | "hold" | "interac" | "salon_cash">("cash")
   const [holdDetails, setHoldDetails] = useState<{ paymentIntentId: string; clientSecret: string; bookingId: string; amount: number; dashboardUrl: string } | null>(null)
   const [holdReleased, setHoldReleased] = useState(false)
   const [holdQuoteLocked, setHoldQuoteLocked] = useState(false)
@@ -165,6 +174,7 @@ export default function TransportBookingApp() {
   const customRequestButtonRef = useRef<HTMLButtonElement>(null)
   const t = copy[language]
   const extra = extraCopy[language]
+  const salonText = paymentCopy[language]
 
   useEffect(() => {
     if (!booking || !activeBooking?.id) return
@@ -193,6 +203,8 @@ export default function TransportBookingApp() {
   const { fee, fuelLiters, fuelCost, subtotal, gstAmount, qstAmount, tipAmount, estimatedTotal, holdAmountCents } = quote
   const holdAmount = holdAmountCents / 100
   const holdAmountLabel = formatHoldCurrency(holdAmount, language)
+  const suggestedSalonDeposit = Math.min(estimatedTotal, Math.max(25, Math.round(estimatedTotal * 20) / 100))
+  const effectiveSalonDeposit = Math.min(estimatedTotal, Math.max(0, salonDepositAmount ?? suggestedSalonDeposit))
   const quoteLocked = holdQuoteLocked && !holdReleased || Boolean(holdDetails && !holdReleased)
   const gstLabel = t.gstEnabled
   const qstLabel = t.qstEnabled
@@ -216,6 +228,17 @@ export default function TransportBookingApp() {
   }, [])
 
   useEffect(() => {
+    const syncSalonSettings = () => setSalonDropoffSettings(readSalonDropoffSettings())
+    syncSalonSettings()
+    window.addEventListener(SALON_DROPOFF_SETTINGS_UPDATED_EVENT, syncSalonSettings)
+    window.addEventListener("storage", syncSalonSettings)
+    return () => {
+      window.removeEventListener(SALON_DROPOFF_SETTINGS_UPDATED_EVENT, syncSalonSettings)
+      window.removeEventListener("storage", syncSalonSettings)
+    }
+  }, [])
+
+  useEffect(() => {
     const savedLanguage = window.localStorage.getItem("youber-language")
     if (savedLanguage === "EN" || savedLanguage === "FR" || savedLanguage === "VI") setLanguage(savedLanguage)
     setLanguageReady(true)
@@ -230,6 +253,8 @@ export default function TransportBookingApp() {
   const settlementVariance = calculateItemVariance(settlementActual, settlementUpfront)
   const settlementServiceTotal = activeBooking ? activeBooking.subtotal + activeBooking.gst + activeBooking.qst + activeBooking.tipAmount : subtotal + gstAmount + qstAmount + tipAmount
   const finalDeliveryBill = calculateFinalDeliveryBill(settlementServiceTotal, settlementVariance)
+  const salonDepositCredit = activeBooking?.salonDepositConfirmed ? activeBooking.salonDepositReceived ?? 0 : 0
+  const customerFinalBillDue = Math.max(0, finalDeliveryBill - salonDepositCredit)
   const dateLabel = new Intl.DateTimeFormat(language === "FR" ? "fr-CA" : language === "VI" ? "vi-VN" : "en-CA", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${bookingDate}T00:00:00Z`))
   const timeLabel = language === "FR" ? ({ "08:00": "8 h", "10:30": "10 h 30", "13:00": "13 h", "16:00": "16 h" }[timeSlot] ?? timeSlot) : language === "VI" ? ({ "08:00": "08:00", "10:30": "10:30", "13:00": "13:00", "16:00": "16:00" }[timeSlot] ?? timeSlot) : ({ "08:00": "8:00 AM", "10:30": "10:30 AM", "13:00": "1:00 PM", "16:00": "4:00 PM" }[timeSlot] ?? timeSlot)
 
@@ -259,7 +284,7 @@ export default function TransportBookingApp() {
     setStatus(3)
     notify(guarantee === "hold" ? t.releasedToast : guarantee === "interac" ? t.interacCompletedToast : extra.completedCash)
   }
-  const changeGuarantee = async (next: "cash" | "hold" | "interac") => {
+  const changeGuarantee = async (next: "cash" | "hold" | "interac" | "salon_cash") => {
     const released = await releaseAuthorizedHold()
     if (!released) return
     setHoldDetails(null)
@@ -322,7 +347,7 @@ export default function TransportBookingApp() {
   const persistConfirmedBooking = () => {
     const bookingId = crypto.randomUUID()
     const customType = customRequestDraft?.requestType
-    const holdStatus = guarantee === "hold" && holdDetails ? "authorized" : guarantee === "interac" ? "deposit_selected" : "none"
+    const holdStatus = guarantee === "hold" && holdDetails ? "authorized" : guarantee === "interac" || guarantee === "salon_cash" ? "deposit_selected" : "none"
     const savedBooking: StoredBooking = {
       id: bookingId,
       createdAt: new Date().toISOString(),
@@ -345,11 +370,15 @@ export default function TransportBookingApp() {
       tipAmount,
       cashDue,
       actualItemTotal: undefined,
-      upfrontItemBudgetReceived: service === "shop" && guarantee === "interac" ? budget : 0,
+      upfrontItemBudgetReceived: service === "shop" && guarantee === "interac" ? budget : service === "shop" && guarantee === "salon_cash" && salonItemBudgetSelected ? budget : 0,
       upfrontItemBudgetConfirmed: service === "shop" && guarantee === "interac",
       guarantee,
       holdStatus,
-      holdAmount: holdDetails?.amount ? holdDetails.amount / 100 : guarantee === "interac" ? interacDeposit : 0,
+      holdAmount: holdDetails?.amount ? holdDetails.amount / 100 : guarantee === "interac" ? interacDeposit : guarantee === "salon_cash" ? effectiveSalonDeposit : 0,
+      salonDepositAmount: guarantee === "salon_cash" ? effectiveSalonDeposit : undefined,
+      salonDepositReceived: undefined,
+      salonDepositConfirmed: false,
+      salonReceiptIssued: false,
       paymentIntentId: holdDetails?.paymentIntentId,
     }
     saveBooking(savedBooking)
@@ -393,15 +422,23 @@ export default function TransportBookingApp() {
             </div>)}</div>
             {service === "cargo" && <label className="loading-option"><input type="checkbox" checked={helpLoading} disabled={quoteLocked} onChange={event => setHelpLoading(event.target.checked)}/><span>{t.loading}</span><strong>+$20</strong></label>}
             {service === "shop" && <label className="budget-option"><span>{t.budget}</span><span className="budget-input"><span>$</span><input id="budget" aria-label={t.budget} type="number" min="0" max="100000" value={budget} disabled={quoteLocked} onChange={event => setBudget(Math.min(100000, Math.max(0, Number(event.target.value) || 0)))}/><small>CAD</small></span></label>}
-            <div className="payment-strip"><div className="payment-guarantee"><span className="payment-label">{t.upfront}</span><strong>{guarantee === "hold" ? `${holdAmountLabel} · ${t.cardHold}` : guarantee === "interac" ? `${service === "shop" ? `$${budget.toFixed(2)}` : "$75"} CAD · Interac` : extra.cashFirst}</strong><small>{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : t.cashDesc}</small></div><div className="payment-divider"/><div className="payment-cash"><span className="payment-label">{t.dueCompletion}</span><strong>${cashDue.toFixed(2)} <small>CAD</small></strong><small>{t.cashDesc}</small></div></div>
+            <div className="payment-strip"><div className="payment-guarantee"><span className="payment-label">{t.upfront}</span><strong>{guarantee === "hold" ? `${holdAmountLabel} · ${t.cardHold}` : guarantee === "interac" ? `${service === "shop" ? `$${budget.toFixed(2)}` : "$75"} CAD · Interac` : guarantee === "salon_cash" ? `${formatHoldCurrency(effectiveSalonDeposit, language)} · ${salonText.salonOption}` : extra.cashFirst}</strong><small>{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : guarantee === "salon_cash" ? salonText.salonDescription : t.cashDesc}</small></div><div className="payment-divider"/><div className="payment-cash"><span className="payment-label">{t.dueCompletion}</span><strong>${cashDue.toFixed(2)} <small>CAD</small></strong><small>{t.cashDesc}</small></div></div>
             <section className="booking-payment-controls" aria-label={t.guarantee}>
               <div className="guarantee-title"><ShieldCheck size={17}/>{t.guarantee}</div>
               <div className="guarantee-options">
                 <label className={`guarantee-card${guarantee === "cash" ? " selected" : ""}`}><input type="radio" name="guarantee" value="cash" checked={guarantee === "cash"} onChange={() => void changeGuarantee("cash")}/><span><strong>{extra.cashFirst}</strong><span>{t.cashDesc}</span></span></label>
                 <label className={`guarantee-card${guarantee === "hold" ? " selected" : ""}`}><input type="radio" name="guarantee" value="hold" checked={guarantee === "hold"} onChange={() => void changeGuarantee("hold")}/><span><strong>{t.cardHold} · {holdAmountLabel}</strong><span>{extra.cardHoldPolicy}</span></span></label>
                 <label className={`guarantee-card${guarantee === "interac" ? " selected" : ""}`}><input type="radio" name="guarantee" value="interac" checked={guarantee === "interac"} onChange={() => void changeGuarantee("interac")} disabled={!interacEligible}/><span><strong>{t.interac}</strong><span>{t.interacDesc}</span>{!interacEligible && <span className="option-hint">{t.interacUnavailable}</span>}</span></label>
+                <label className={`guarantee-card${guarantee === "salon_cash" ? " selected" : ""}`}><input type="radio" name="guarantee" value="salon_cash" checked={guarantee === "salon_cash"} onChange={() => void changeGuarantee("salon_cash")}/><span><strong>{salonText.salonOption}</strong><span>{salonText.salonDescription}</span></span></label>
               </div>
               {guarantee === "hold" && (holdDetails ? <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div> : <CardHoldForm service={service} pickup={pickup} dropoff={dropoff} language={language} distanceKm={distanceKm} durationMinutes={durationMinutes} fuelPrice={fuelPrice} helpLoading={helpLoading} budget={budget} tipRate={tipRate} labels={{ prepareHold: extra.prepareHold, authorizeHold: extra.authorizeHold, holdProcessing: extra.holdProcessing, holdReady: extra.holdReady, holdError: extra.holdError, holdAmount: extra.holdAmount, cardSecurityNote: extra.cardSecurityNote }} onPrepared={() => setHoldQuoteLocked(true)} onAuthorized={details => { setHoldDetails(details); setHoldReleased(false); notify(extra.holdReady) }}/>) }
+              {guarantee === "salon_cash" && <section className="salon-deposit-panel" aria-label={salonText.salonTitle}>
+                <div className="salon-deposit-heading"><MapPin size={16}/><strong>{salonText.salonTitle}</strong></div>
+                <address>{salonDropoffSettings.address}<span>{salonText.walkNote}</span></address>
+                <div className="salon-dropoff-meta"><span><small>{salonText.hours}</small><strong>{salonDropoffSettings.hours === "By appointment" ? salonText.byAppointment : salonDropoffSettings.hours}</strong></span>{salonDropoffSettings.contactPhone.trim() && <span><small>{salonText.contact}</small><a href={`tel:${salonDropoffSettings.contactPhone}`}>{salonDropoffSettings.contactPhone}</a></span>}</div>
+                <label className="salon-deposit-amount"><span>{salonText.depositLabel}<small>{salonText.depositHint}</small></span><span className="money-input"><span>$</span><input aria-label={salonText.depositLabel} type="number" min="0.01" max={estimatedTotal} step="0.01" value={salonDepositAmount ?? suggestedSalonDeposit} onChange={event => setSalonDepositAmount(Math.min(estimatedTotal, Math.max(0, Number(event.target.value) || 0)))}/><small>CAD</small></span></label>
+                {service === "shop" && <><label className="salon-item-budget-toggle"><input type="checkbox" checked={salonItemBudgetSelected} onChange={event => setSalonItemBudgetSelected(event.target.checked)}/><span>{salonText.itemBudgetToggle}</span></label><div className="salon-deposit-amount"><span>{salonText.itemBudgetLabel}</span><strong>{salonItemBudgetSelected ? formatHoldCurrency(budget, language) : formatHoldCurrency(0, language)}</strong></div></>}
+              </section>}
               {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
               <div className="fare-adjustments">
                 <div className="tip-control"><span className="tip-control-label">{t.tip}</span><div className="tip-presets" role="group" aria-label={t.tip}>{[0, 5, 10, 15].map(rate => <button type="button" key={rate} className={tipRate === rate ? "active" : ""} aria-pressed={tipRate === rate} onClick={() => setTipRate(rate)} disabled={quoteLocked}>{rate}%</button>)}</div><label className={`fare-adjustment-field${![0, 5, 10, 15].includes(tipRate) ? " is-custom-active" : ""}`}><span>{t.customPercent}</span><span className="percent-input"><input aria-label={`${t.tip} ${t.customPercent}`} type="number" min="0" max="100" step="0.01" value={tipRate} disabled={quoteLocked} onChange={event => setTipRate(Math.min(100, Math.max(0, Number(event.target.value) || 0)))}/><span>%</span></span></label><small className="tip-cash-note">{t.tipCashNote}</small></div>
@@ -438,8 +475,8 @@ export default function TransportBookingApp() {
             {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
             {guarantee === "hold" && holdDetails && <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div>}
             {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
-            <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</span></div>
-            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails} onClick={() => { persistConfirmedBooking(); setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
+              {guarantee === "salon_cash" ? <div className="salon-receipt-status" role="status"><WalletCards size={15}/><span>{salonText.receiptPending}</span></div> : <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</span></div>}
+            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails || guarantee === "salon_cash" && effectiveSalonDeposit <= 0} onClick={() => { persistConfirmedBooking(); setBooking(true); setStatus(0) }}>{t.confirm}<ArrowRight size={14}/></button></div>
             <div className="bottom-note">{guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</div>
           </>}
         </section>
@@ -449,15 +486,24 @@ export default function TransportBookingApp() {
         <div className="confirm-details"><div className="detail-box"><span>{t.service}</span><strong>{t[service]}</strong></div><div className="detail-box"><span>{service === "shop" ? t.deliveryAddress : t.route}</span><strong>{service === "shop" ? dropoff : `${pickup} → ${dropoff}`}</strong></div><div className="detail-box"><span>{t.eta}</span><strong>{dateLabel} · {timeLabel}</strong></div></div>
         {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}
         {activeBooking?.driverPromoDiscount ? <div className="summary-line promo-discount-row"><span>{t.driverPromoDiscount}</span><strong>−{formatSettlementMoney(activeBooking.driverPromoDiscount, language)}</strong></div> : null}
-        <div className="confirm-amount"><span>{t.due}<br/><small>{language === "FR" ? "À payer à la fin du service" : language === "VI" ? "Thanh toán sau khi hoàn tất" : "Payable at service completion"}</small></span><strong>{service === "shop" ? formatSettlementMoney(finalDeliveryBill, language) : formatSettlementMoney(customerCashDue, language)}</strong></div>
-        {service === "shop" && activeBooking && <ItemAdvanceReceipt booking={activeBooking} language={language} actualItemTotal={activeBooking.actualItemTotal} serviceTotal={settlementServiceTotal} itemVariance={settlementVariance} finalDeliveryBill={finalDeliveryBill} />}
-        <div className="summary-line"><span>{t.guaranteeStatus}</span><strong>{guarantee === "hold" ? holdDetails ? t.holdPending : t.cash : guarantee === "interac" ? t.depositStatus : extra.cashFirst}{guarantee === "hold" && holdDetails ? ` · $${(holdDetails.amount / 100).toFixed(2)} CAD` : guarantee === "interac" ? ` · ${interacDeposit.toFixed(2)} CAD` : ""}</strong></div><div className={`status-note${cancelled ? " cancelled" : ""}`} role="status"><PackageCheck size={14}/>{cancelled ? t.cancelled : status >= 3 ? (guarantee === "hold" ? holdReleased ? t.completed : t.release : guarantee === "interac" ? t.interacCompleted : extra.completedCash) : (guarantee === "hold" ? t.release : guarantee === "interac" ? t.interacRelease : extra.cashFirst)}</div>
+        <div className="confirm-amount"><span>{guarantee === "salon_cash" && activeBooking?.salonDepositConfirmed ? salonText.cashDueAfterDeposit : t.due}<br/><small>{language === "FR" ? "À payer à la fin du service" : language === "VI" ? "Thanh toán sau khi hoàn tất" : "Payable at service completion"}</small></span><strong>{service === "shop" ? formatSettlementMoney(customerFinalBillDue, language) : formatSettlementMoney(customerCashDue, language)}</strong></div>
+        {guarantee === "salon_cash" && activeBooking && <section className="salon-confirmation-receipt" aria-label={salonText.salonTitle}>
+          <div className="salon-deposit-heading"><MapPin size={16}/><strong>{salonText.salonTitle}</strong></div>
+          <address>{salonDropoffSettings.address}<span>{salonText.walkNote}</span></address>
+          <div className="salon-dropoff-meta"><span><small>{salonText.hours}</small><strong>{salonDropoffSettings.hours === "By appointment" ? salonText.byAppointment : salonDropoffSettings.hours}</strong></span>{salonDropoffSettings.contactPhone.trim() && <span><small>{salonText.contact}</small><a href={`tel:${salonDropoffSettings.contactPhone}`}>{salonDropoffSettings.contactPhone}</a></span>}</div>
+          <div className="salon-receipt-amount"><span>{salonText.depositLabel}</span><strong>{formatSettlementMoney(activeBooking.salonDepositConfirmed ? activeBooking.salonDepositReceived ?? 0 : activeBooking.salonDepositAmount ?? 0, language)}</strong></div>
+          {service === "shop" && <div className="salon-receipt-amount"><span>{salonText.itemBudgetLabel}</span><strong>{formatSettlementMoney(activeBooking.upfrontItemBudgetConfirmed ? activeBooking.upfrontItemBudgetReceived ?? 0 : 0, language)}</strong></div>}
+          <div className="salon-receipt-status-line" role="status"><WalletCards size={15}/>{activeBooking.salonReceiptIssued ? salonText.receiptIssued : salonText.receiptPending}</div>
+          {activeBooking.salonDepositConfirmed && <div className="salon-receipt-amount"><span>{salonText.cashDueAfterDeposit}</span><strong>{formatSettlementMoney(service === "shop" ? customerFinalBillDue : customerCashDue, language)}</strong></div>}
+        </section>}
+        {service === "shop" && activeBooking && <ItemAdvanceReceipt booking={activeBooking} language={language} actualItemTotal={activeBooking.actualItemTotal} serviceTotal={settlementServiceTotal} itemVariance={settlementVariance} finalDeliveryBill={finalDeliveryBill} cashDueAfterSalonDeposit={customerFinalBillDue} />}
+        <div className="summary-line"><span>{t.guaranteeStatus}</span><strong>{guarantee === "hold" ? holdDetails ? t.holdPending : t.cash : guarantee === "interac" ? t.depositStatus : guarantee === "salon_cash" ? salonText.salonGuaranteeStatus : extra.cashFirst}{guarantee === "hold" && holdDetails ? ` · $${(holdDetails.amount / 100).toFixed(2)} CAD` : guarantee === "interac" ? ` · ${interacDeposit.toFixed(2)} CAD` : guarantee === "salon_cash" ? ` · ${formatSettlementMoney(activeBooking?.salonDepositAmount ?? effectiveSalonDeposit, language)}` : ""}</strong></div><div className={`status-note${cancelled ? " cancelled" : ""}`} role="status"><PackageCheck size={14}/>{cancelled ? t.cancelled : status >= 3 ? (guarantee === "hold" ? holdReleased ? t.completed : t.release : guarantee === "interac" ? t.interacCompleted : extra.completedCash) : (guarantee === "hold" ? t.release : guarantee === "interac" ? t.interacRelease : extra.cashFirst)}</div>
 {cancelled && holdDetails && <div className="manual-capture-note"><p>{extra.manualCaptureNotice}</p><a href={holdDetails.dashboardUrl} target="_blank" rel="noopener noreferrer">Stripe Dashboard</a></div>}
         <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setBooking(false); setActiveBooking(null); setStep(1); setStatus(0); setCancelled(false); setHoldDetails(null); setHoldReleased(false); setCustomRequestDraft(null) }}>{t.reset}</button><button className="button-primary" onClick={() => { if (status >= 2) { void markCashReceived(); return } setStatus(status + 1) }}>{status < 2 ? t.confirmed : status === 2 ? t.received : holdReleased ? t.completed : t.confirmed}<ArrowRight size={14}/></button></div>
       </section>}
 
       <div className="bottom-note" hidden={admin}>{t.footer} · {t.vehicle}</div>
-      {admin && <DriverDispatchView language={language} onLanguageChange={setLanguage} onBack={() => setAdmin(false)} fuelPrice={fuelPrice} onFuelPriceChange={value => { const next = Math.min(5, Math.max(0, Number(value.toFixed(2)))); setFuelPrice(next); window.localStorage.setItem(fuelPriceStorageKey, String(next)); window.dispatchEvent(new Event(fuelPriceUpdatedEvent)) }} onFuelPriceReset={() => { setFuelPrice(1.65); window.localStorage.setItem(fuelPriceStorageKey, "1.65"); window.dispatchEvent(new Event(fuelPriceUpdatedEvent)) }} />}
+      {admin && <DriverDispatchView language={language} onLanguageChange={setLanguage} onBack={() => setAdmin(false)} salonDropoffSettings={salonDropoffSettings} onSalonDropoffSettingsChange={settings => { setSalonDropoffSettings(settings); saveSalonDropoffSettings(settings) }} fuelPrice={fuelPrice} onFuelPriceChange={value => { const next = Math.min(5, Math.max(0, Number(value.toFixed(2)))); setFuelPrice(next); window.localStorage.setItem(fuelPriceStorageKey, String(next)); window.dispatchEvent(new Event(fuelPriceUpdatedEvent)) }} onFuelPriceReset={() => { setFuelPrice(1.65); window.localStorage.setItem(fuelPriceStorageKey, "1.65"); window.dispatchEvent(new Event(fuelPriceUpdatedEvent)) }} />}
     </main>
     <CustomRequestModal open={customRequestOpen} language={language} initialPickup={pickup} initialDropoff={dropoff} initialDate={bookingDate} initialTime={timeSlot} labels={{ ...t, ...extra }} onClose={closeCustomRequest} onSubmit={submitCustomRequest} />
     {toast && <div className="toast" role="status">{toast}</div>}

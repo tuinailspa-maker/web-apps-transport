@@ -2,9 +2,10 @@ import { eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { smsDispatchSettings } from "@/lib/db/schema"
 
-type RuntimeFallback = { phone: string | null }
+const defaultDriverAlertPhone = "+14387777043"
+type RuntimeFallback = { phone: string }
 const globalForSettings = globalThis as typeof globalThis & { driverAlertPhoneFallback?: RuntimeFallback }
-const fallback = globalForSettings.driverAlertPhoneFallback ?? { phone: null }
+const fallback = globalForSettings.driverAlertPhoneFallback ?? { phone: defaultDriverAlertPhone }
 globalForSettings.driverAlertPhoneFallback = fallback
 
 async function ensureSettingsTable() {
@@ -24,10 +25,19 @@ export async function getDriverAlertPhone() {
       .from(smsDispatchSettings)
       .where(eq(smsDispatchSettings.id, 1))
       .limit(1)
-    if (settings?.phone) fallback.phone = settings.phone
-    return { phone: settings?.phone ?? fallback.phone ?? "", fallback: false }
+    if (settings?.phone) {
+      fallback.phone = settings.phone
+      return { phone: settings.phone, fallback: false }
+    }
+
+    await db.insert(smsDispatchSettings).values({ id: 1, driverAlertPhone: defaultDriverAlertPhone }).onConflictDoUpdate({
+      target: smsDispatchSettings.id,
+      set: { driverAlertPhone: defaultDriverAlertPhone, updatedAt: new Date() },
+    })
+    fallback.phone = defaultDriverAlertPhone
+    return { phone: defaultDriverAlertPhone, fallback: false }
   } catch {
-    return { phone: fallback.phone ?? "", fallback: fallback.phone !== null }
+    return { phone: fallback.phone, fallback: true }
   }
 }
 

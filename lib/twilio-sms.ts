@@ -3,7 +3,7 @@ import { normalizePhoneNumber } from "@/lib/sms-phone"
 type TwilioMessage = { to: string; body: string }
 
 export class TwilioSmsError extends Error {
-  constructor(message: string) {
+  constructor(message: string, public readonly code: number | null = null) {
     super(message)
     this.name = "TwilioSmsError"
   }
@@ -35,6 +35,6 @@ export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<void> 
       ? payload.message.trim().slice(0, 300)
       : `Twilio returned HTTP ${response.status}.`
     const code = typeof payload?.code === "number" ? ` (Twilio ${payload.code})` : ""
-    throw new TwilioSmsError(`${message}${code}`)
+    throw new TwilioSmsError(`${message}${code}`, typeof payload?.code === "number" ? payload.code : null)
   }
 }

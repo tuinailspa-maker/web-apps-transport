@@ -60,6 +60,11 @@ export function verifyDispatchSession(request: Request) {
   return secureCompare(signature, expected)
 }
 
+export function hashCustomerPhone(phone: string) {
+  const secret = sessionSecret()
+  return secret ? createHmac("sha256", secret).update(`booking-phone:${phone}`).digest("hex") : null
+}
+
 export function verifyDispatchPin(input: unknown) {
   const configuredPin = process.env.DRIVER_DISPATCH_PIN
   return typeof input === "string" && input.length <= 64 && Boolean(configuredPin) && secureCompare(input, configuredPin!)

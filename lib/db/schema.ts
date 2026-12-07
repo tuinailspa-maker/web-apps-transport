@@ -1,4 +1,12 @@
-import { integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core"
+import { integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core"
+
+export const bookingTracking = pgTable("booking_tracking", {
+  bookingId: uuid("booking_id").primaryKey(),
+  phoneHash: text("phone_hash").notNull(),
+  status: text("status").notNull().default("pending"),
+  trackingData: jsonb("tracking_data").$type<Record<string, unknown>>().notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+})
 
 export const smsDispatchSettings = pgTable("sms_dispatch_settings", {
   id: integer("id").primaryKey(),

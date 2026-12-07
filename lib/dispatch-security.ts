@@ -78,9 +78,9 @@ function clientAddress(request: Request) {
   return null
 }
 
-export async function consumeRateLimit(request: Request, scope: string, maxRequests: number, windowSeconds: number) {
+export async function consumeRateLimit(request: Request, scope: string, maxRequests: number, windowSeconds: number, identity?: string) {
   const secret = sessionSecret()
-  const address = clientAddress(request)
+  const address = identity ?? clientAddress(request)
   if (!secret || !address) return false
   const ipHash = createHmac("sha256", secret).update(`${scope}:${address}`).digest("hex")
   const result = await db.execute(sql`

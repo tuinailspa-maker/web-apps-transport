@@ -56,8 +56,12 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: "The booking details could not be verified." }, { status: 400 })
     }
-    if (!await consumeRateLimit(request, "public-booking-sms", 5, 86_400)) {
-      return NextResponse.json({ error: "SMS booking limit reached. Please contact the driver directly." }, { status: 429 })
+    const [ipAllowed, phoneAllowed] = await Promise.all([
+      consumeRateLimit(request, "public-booking-sms-ip", 20, 3_600),
+      consumeRateLimit(request, "public-booking-sms-phone", 20, 3_600, `phone:${customerPhone}`),
+    ])
+    if (!ipAllowed || !phoneAllowed) {
+      return NextResponse.json({ error: "SMS booking limit reached. Please try again later or contact the driver directly." }, { status: 429 })
     }
 
     const settings = await getDriverAlertPhone()

@@ -504,6 +504,14 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-info-grid > div > strong { overflow-wrap: anywhere; font-size: 12px; }
 .dispatch-info-grid a, .dispatch-info-grid small, .dispatch-payment { display: flex; align-items: center; gap: 5px; color: #77858a; font-size: 10px; text-decoration: none; }
 .dispatch-payment { color: #172b34 !important; }
+.dispatch-reschedule-trigger { justify-self: start; margin-top: 5px; padding: 0; color: #007e6b; background: transparent; border: 0; font-size: 11px; font-weight: 750; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dispatch-reschedule-editor { display: grid; gap: 8px; margin-top: 8px; }
+.dispatch-reschedule-editor label { display: grid; gap: 4px; color: #52666b; font-size: 10px; font-weight: 650; }
+.dispatch-reschedule-editor input { width: 100%; min-height: 38px; padding: 7px 9px; color: #172b34; background: #ffffff; border: 1px solid #77858a; border-radius: 7px; font: inherit; font-size: 12px; }
+.dispatch-reschedule-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.dispatch-reschedule-actions .button-primary, .dispatch-reschedule-actions .button-secondary { min-height: 36px; padding-inline: 10px; font-size: 10px; }
+.dispatch-reschedule-success { color: #007e6b !important; line-height: 1.5; }
+.dispatch-reschedule-error { color: #a03426 !important; line-height: 1.5; }
 .dispatch-shopping { padding: 14px 0 2px; }
 .dispatch-shopping > div { display: flex; align-items: center; gap: 7px; font-size: 11px; }
 .dispatch-shopping p { margin: 7px 0 4px; color: #172b34; font-size: 12px; white-space: pre-wrap; }
@@ -697,11 +705,11 @@ main { max-width: none; margin: 0; padding: 0; }
   .dispatch-route-links { justify-content: flex-start; }
 }
 @media (max-width: 440px) {
-  .driver-topbar { padding: 10px; }
-  .driver-brand { gap: 7px; }
+  .driver-topbar { align-items: flex-start; flex-wrap: wrap; padding: 10px; }
+  .driver-brand { gap: 7px; margin-right: auto; }
   .driver-brand-mark { width: 34px; height: 34px; }
   .driver-brand span:not(.driver-brand-mark) { display: none; }
-  .driver-top-actions { gap: 6px; }
+  .driver-top-actions { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
   .driver-top-actions .role-button { gap: 5px; font-size: 10px; }
   .dispatch-card-head { align-items: flex-start; flex-direction: column; }
   .dispatch-financials { gap: 10px 16px; }

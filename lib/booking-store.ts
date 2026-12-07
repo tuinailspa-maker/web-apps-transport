@@ -88,6 +88,7 @@ export type StoredBooking = {
   bufferMin?: number
   estimatedDistanceKm?: number
   dispatchStatus?: DispatchStatus
+  routeTripId?: string
 }
 
 export const DEFAULT_TRANSFER_BUFFER_MIN = 20

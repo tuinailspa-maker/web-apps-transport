@@ -1,49 +1,126 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { Check, MapPin, Navigation } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { ArrowDown, ArrowUp, Check, MapPin, Navigation, RefreshCw, ShieldAlert } from "lucide-react"
 import type { StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
-type Props = { booking: StoredBooking; language: Language; onFinish: () => void }
+type Stop = { id: string; label: string; address: string }
+type Props = {
+  booking: StoredBooking
+  bookings: StoredBooking[]
+  language: Language
+  otherTrips: StoredBooking[]
+  onFinish: () => void
+  onReschedule: (bookingId: string, date: string, time: string) => void
+  onCancel: (bookingId: string) => void
+  onTransfer: (bookingId: string, trip: StoredBooking) => void
+}
 
 const COPY = {
-  EN: { title: "Trip steps", arrivePickup: "Arrive at pickup · Stop 1", arriveDelivery: "Picked up · head to delivery", arriveStore: "Arrive at market · Stop 3", deliveryArrival: "Arrive at delivery", shoppingComplete: "Shopping complete → depart for delivery", finish: "End trip", open: "Open Google Maps", done: "Step complete", completed: "Trip steps complete" },
-  FR: { title: "Étapes du trajet", arrivePickup: "Arrivée au point de prise en charge · Arrêt 1", arriveDelivery: "Passager / colis pris en charge · livraison", arriveStore: "Arrivée au marché · Arrêt 3", deliveryArrival: "Arrivée au point de livraison", shoppingComplete: "Achats terminés → départ pour la livraison", finish: "Terminer le trajet", open: "Ouvrir Google Maps", done: "Étape terminée", completed: "Étapes terminées" },
-  VI: { title: "Các chặng chuyến đi", arrivePickup: "Đến đón khách · Điểm 1", arriveDelivery: "Đã đón khách điểm 2 · đi trả khách", arriveStore: "Đến chợ mua đồ · Điểm 3", deliveryArrival: "Đã đến điểm giao hàng", shoppingComplete: "Mua đồ xong → xuất phát giao khách", finish: "Kết thúc chuyến", open: "Mở Google Maps", done: "Đã hoàn thành chặng", completed: "Đã hoàn thành các chặng" },
+  EN: { title: "Trip steps", arrivePickup: "Arrive at pickup", arriveDelivery: "Arrive at delivery", finish: "End trip", open: "Open Google Maps", done: "Stop complete", completed: "Trip steps complete", traffic: "Traffic / change route", quickTitle: "Quick route update", remaining: "Remaining stops", update: "Update route", updated: "Route updated. Open the next leg in Google Maps.", reschedule: "Reschedule / Move", order: "Order", date: "New date", time: "New time", saveMove: "Save & notify", cancel: "Cancel order", switchTrip: "Move to another trip", chooseTrip: "Choose an active trip", noTrips: "No other active trips", movedTo: "Order moved to trip", moveUp: "Move stop earlier", moveDown: "Move stop later", fullRoute: "Open optimized route", confirming: "Confirm cancellation? This will release any active card hold." },
+  FR: { title: "Étapes du trajet", arrivePickup: "Arriver au ramassage", arriveDelivery: "Arriver à la livraison", finish: "Terminer le trajet", open: "Ouvrir Google Maps", done: "Arrêt terminé", completed: "Étapes terminées", traffic: "Circulation / modifier l’itinéraire", quickTitle: "Mise à jour rapide", remaining: "Arrêts restants", update: "Mettre à jour l’itinéraire", updated: "Itinéraire mis à jour. Ouvrez la prochaine étape dans Google Maps.", reschedule: "Reporter / déplacer", order: "Commande", date: "Nouvelle date", time: "Nouvelle heure", saveMove: "Enregistrer et aviser", cancel: "Annuler la commande", switchTrip: "Déplacer vers un autre trajet", chooseTrip: "Choisir un trajet en cours", noTrips: "Aucun autre trajet en cours", movedTo: "Commande déplacée vers le trajet", moveUp: "Avancer l’arrêt", moveDown: "Reculer l’arrêt", fullRoute: "Ouvrir l’itinéraire optimisé", confirming: "Confirmer l’annulation? La préautorisation sera libérée." },
+  VI: { title: "Các chặng chuyến đi", arrivePickup: "Đến điểm đón", arriveDelivery: "Đến điểm giao", finish: "Kết thúc chuyến", open: "Mở Google Maps", done: "Hoàn tất điểm dừng", completed: "Đã hoàn thành các chặng", traffic: "Kẹt xe / Đổi lộ trình", quickTitle: "Cập nhật nhanh lộ trình", remaining: "Điểm dừng còn lại", update: "Cập nhật lộ trình", updated: "Đã cập nhật. Mở chặng tiếp theo trên Google Maps.", reschedule: "Dời lịch / Chuyển giờ", order: "Đơn hàng", date: "Ngày mới", time: "Giờ mới", saveMove: "Lưu & gửi thông báo", cancel: "Hủy đơn", switchTrip: "Chuyển sang chuyến khác", chooseTrip: "Chọn chuyến đang chạy", noTrips: "Không có chuyến đang chạy khác", movedTo: "Đã chuyển đơn sang chuyến", moveUp: "Đưa điểm dừng lên trước", moveDown: "Đưa điểm dừng xuống sau", fullRoute: "Mở lộ trình đã tối ưu", confirming: "Xác nhận hủy đơn? Thao tác sẽ giải phóng khoản giữ thẻ nếu có." },
 } satisfies Record<Language, Record<string, string>>
 
-const progressKey = (id: string) => `youber-trip-progress-v1:${id}`
+const progressKey = (id: string) => `youber-trip-progress-v2:${id}`
+const routeKey = (id: string) => `youber-trip-route-v1:${id}`
 
-export function DispatchTripFlow({ booking, language, onFinish }: Props) {
+export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFinish, onReschedule, onCancel, onTransfer }: Props) {
   const t = COPY[language]
+  const routeId = booking.routeTripId ?? booking.id
+  const tripBookings = useMemo(() => bookings.filter(item => item.status === "in_progress" && (item.routeTripId ?? item.id) === routeId), [bookings, routeId])
   const [step, setStep] = useState(0)
-  const pickup = booking.pickup.trim()
-  const dropoff = booking.dropoff.trim()
-  const points = [pickup, dropoff].filter(Boolean)
-  const destination = points[1] ?? points[0] ?? ""
-  const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(points[0] ?? "")}&destination=${encodeURIComponent(destination)}&travelmode=driving`
-  const finalStep = 2
+  const [stops, setStops] = useState<Stop[]>([])
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [nextDate, setNextDate] = useState(booking.date)
+  const [nextTime, setNextTime] = useState(booking.time)
+  const [updated, setUpdated] = useState(false)
+  const [transferredTo, setTransferredTo] = useState("")
+  const [selectedBookingId, setSelectedBookingId] = useState(booking.id)
+  const selectedBooking = tripBookings.find(item => item.id === selectedBookingId) ?? booking
+  const defaults = useMemo<Stop[]>(() => tripBookings.flatMap(item => {
+    const customer = item.customerName.trim() ? `${item.customerName}: ` : ""
+    const pickupLabel = item.service === "shop" ? (language === "VI" ? "Cửa hàng / điểm mua" : language === "FR" ? "Magasin / achats" : "Store / shopping") : t.arrivePickup
+    return [
+      { id: `${item.id}:pickup`, label: `${customer}${pickupLabel}`, address: item.pickup.trim() },
+      { id: `${item.id}:dropoff`, label: `${customer}${t.arriveDelivery}`, address: item.dropoff.trim() },
+    ].filter(stop => stop.address)
+  }), [language, t.arriveDelivery, t.arrivePickup, tripBookings])
 
   useEffect(() => {
-    const stored = Number(window.localStorage.getItem(progressKey(booking.id)))
-    if (Number.isInteger(stored) && stored >= 0) setStep(Math.min(stored, finalStep))
-  }, [booking.id])
+    const savedStep = Number(window.localStorage.getItem(progressKey(routeId)))
+    const storedStops = window.localStorage.getItem(routeKey(routeId))
+    let initialStops = defaults
+    if (storedStops) {
+      try {
+        const parsed: unknown = JSON.parse(storedStops)
+        const stopIds = defaults.map(stop => stop.id)
+        if (Array.isArray(parsed) && parsed.length === defaults.length && parsed.every(id => typeof id === "string" && stopIds.includes(id as Stop["id"])) && new Set(parsed).size === defaults.length) {
+          initialStops = parsed.map(id => defaults.find(stop => stop.id === id)!).filter(Boolean)
+        }
+      } catch { /* Use the booking's saved addresses when route data is invalid. */ }
+    }
+    setStops(initialStops)
+    setStep(Number.isInteger(savedStep) && savedStep >= 0 ? Math.min(savedStep, initialStops.length) : 0)
+    setNextDate(selectedBooking.date)
+    setNextTime(selectedBooking.time)
+    if (!tripBookings.some(item => item.id === selectedBookingId)) setSelectedBookingId(booking.id)
+  }, [booking.date, booking.id, booking.time, defaults, routeId, selectedBooking.date, selectedBooking.id, selectedBooking.time, selectedBookingId, tripBookings])
 
+  const persistStops = (next: Stop[]) => {
+    setStops(next)
+    window.localStorage.setItem(routeKey(routeId), JSON.stringify(next.map(stop => stop.id)))
+    setUpdated(false)
+  }
+  const moveStop = (index: number, offset: -1 | 1) => {
+    const nextIndex = index + offset
+    if (index < step || nextIndex < step || nextIndex >= stops.length) return
+    const next = [...stops]
+    ;[next[index], next[nextIndex]] = [next[nextIndex], next[index]]
+    persistStops(next)
+  }
+  const mapsLinks = stops.map((stop, index) => {
+    const origin = index === 0 ? "" : stops[index - 1].address
+    const params = new URLSearchParams({ api: "1", destination: stop.address, travelmode: "driving" })
+    if (origin) params.set("origin", origin)
+    return `https://www.google.com/maps/dir/?${params.toString()}`
+  })
+  const nextUrl = mapsLinks[step]
+  const fullRouteUrl = (() => {
+    if (stops.length <= step) return ""
+    const params = new URLSearchParams({ api: "1", destination: stops[stops.length - 1].address, travelmode: "driving" })
+    if (step > 0) params.set("origin", stops[step - 1].address)
+    const waypoints = stops.slice(step, -1).map(stop => stop.address)
+    if (waypoints.length) params.set("waypoints", `optimize:true|${waypoints.join("|")}`)
+    return `https://www.google.com/maps/dir/?${params.toString()}`
+  })()
   const advance = () => {
-    const next = Math.min(finalStep, step + 1)
+    const next = Math.min(stops.length, step + 1)
     setStep(next)
-    window.localStorage.setItem(progressKey(booking.id), String(next))
+    window.localStorage.setItem(progressKey(routeId), String(next))
   }
 
   return <section className="dispatch-trip-flow" aria-label={t.title}>
-    <div className="dispatch-trip-flow-heading"><div><MapPin size={16}/><strong>{t.title}</strong></div><span>{step >= finalStep ? t.completed : `${step + 1} / ${finalStep + 1}`}</span></div>
-    {points.length >= 2 && <a className="button-secondary dispatch-maps-link" href={mapsUrl} target="_blank" rel="noreferrer"><Navigation size={15}/>{t.open}</a>}
+    <div className="dispatch-trip-flow-heading"><div><MapPin size={16}/><strong>{t.title}</strong></div><span>{step >= stops.length ? t.completed : `${step + 1} / ${stops.length}`}</span></div>
+    {nextUrl && <a className="button-secondary dispatch-maps-link" href={nextUrl} target="_blank" rel="noreferrer"><Navigation size={15}/>{t.open}</a>}
     <ol className="dispatch-trip-steps">
-      <li className={step > 0 ? "is-done" : "is-current"}><span>{step > 0 ? <Check size={13}/> : "1"}</span>{booking.service === "shop" ? t.arriveStore : t.arrivePickup}</li>
-      <li className={step > 1 ? "is-done" : step === 1 ? "is-current" : ""}><span>{step > 1 ? <Check size={13}/> : "2"}</span>{booking.service === "shop" ? t.shoppingComplete : t.arriveDelivery}</li>
-      <li className={step >= finalStep ? "is-done" : ""}><span>{step >= finalStep ? <Check size={13}/> : "3"}</span>{t.deliveryArrival}</li>
+      {stops.map((stop, index) => <li key={stop.id} className={step > index ? "is-done" : step === index ? "is-current" : ""}><span>{step > index ? <Check size={13}/> : index + 1}</span><span className="dispatch-trip-stop-copy"><strong>{stop.label}</strong><small>{stop.address}</small></span></li>)}
     </ol>
-    {step < finalStep ? <button type="button" className="button-secondary" onClick={advance}>{t.done}</button> : <button type="button" className="button-primary" onClick={onFinish}>{t.finish}</button>}
+    {step < stops.length ? <button type="button" className="button-secondary" onClick={advance}>{t.done}</button> : <button type="button" className="button-primary" onClick={onFinish}>{t.finish}</button>}
+    <button type="button" className="dispatch-reroute-trigger" aria-expanded={quickOpen} onClick={() => setQuickOpen(value => !value)}><ShieldAlert size={15}/>{t.traffic}</button>
+    {quickOpen && <section className="dispatch-reroute-panel" aria-label={t.quickTitle}>
+      <h3>{t.quickTitle}</h3>
+      <strong>{t.remaining}</strong>
+      <ol className="dispatch-reroute-stops">{stops.map((stop, index) => index >= step && <li key={stop.id}><span><strong>{stop.label}</strong><small>{stop.address}</small></span><div><a href={mapsLinks[index]} aria-label={`${t.open}: ${stop.label}`} target="_blank" rel="noreferrer"><Navigation size={14}/></a><button type="button" aria-label={t.moveUp} disabled={index <= step} onClick={() => moveStop(index, -1)}><ArrowUp size={14}/></button><button type="button" aria-label={t.moveDown} disabled={index >= stops.length - 1} onClick={() => moveStop(index, 1)}><ArrowDown size={14}/></button></div></li>)}</ol>
+      {fullRouteUrl && <a className="button-secondary dispatch-maps-link" href={fullRouteUrl} target="_blank" rel="noreferrer"><Navigation size={15}/>{t.fullRoute}</a>}
+      <button type="button" className="button-primary" onClick={() => { window.localStorage.setItem(routeKey(routeId), JSON.stringify(stops.map(stop => stop.id))); setUpdated(true) }}><RefreshCw size={14}/>{t.update}</button>
+      {updated && <p className="calendar-move-success" role="status">{t.updated}</p>}
+      <div className="dispatch-reroute-schedule"><strong>{t.reschedule}</strong>{tripBookings.length > 1 && <label>{t.order}<select value={selectedBookingId} onChange={event => { const item = tripBookings.find(candidate => candidate.id === event.target.value); if (item) { setSelectedBookingId(item.id); setNextDate(item.date); setNextTime(item.time) } }}>{tripBookings.map(item => <option key={item.id} value={item.id}>{item.customerName || item.id.slice(0, 8)}</option>)}</select></label>}<label>{t.date}<input type="date" value={nextDate} onChange={event => setNextDate(event.target.value)}/></label><label>{t.time}<input type="time" value={nextTime} onChange={event => setNextTime(event.target.value)}/></label><button type="button" className="button-secondary" disabled={!nextDate || !nextTime || (nextDate === selectedBooking.date && nextTime === selectedBooking.time)} onClick={() => onReschedule(selectedBooking.id, nextDate, nextTime)}>{t.saveMove}</button></div>
+      {tripBookings.length > 1 && <label className="dispatch-reroute-select">{t.order}<select value={selectedBookingId} onChange={event => setSelectedBookingId(event.target.value)}>{tripBookings.map(item => <option key={item.id} value={item.id}>{item.customerName || item.id.slice(0, 8)}</option>)}</select></label>}
+      <label className="dispatch-reroute-select">{t.switchTrip}<select value="" onChange={event => { const trip = otherTrips.find(item => item.id === event.target.value); if (trip) { onTransfer(selectedBookingId, trip); setTransferredTo(trip.customerName || trip.id.slice(0, 8)) } }}><option value="" disabled>{otherTrips.length ? t.chooseTrip : t.noTrips}</option>{otherTrips.map(trip => <option key={trip.id} value={trip.id}>{trip.customerName || trip.id.slice(0, 8)} · {trip.date} {trip.time}</option>)}</select></label>
+      {transferredTo && <p className="calendar-move-success" role="status">{t.movedTo}: {transferredTo}</p>}
+      <button type="button" className="button-secondary dispatch-reroute-cancel" onClick={() => { if (window.confirm(t.confirming)) onCancel(selectedBookingId) }}>{t.cancel}</button>
+    </section>}
   </section>
 }

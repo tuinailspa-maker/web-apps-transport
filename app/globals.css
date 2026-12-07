@@ -620,6 +620,23 @@ main { max-width: none; margin: 0; padding: 0; }
   .dispatch-trip-steps li > span { display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid #d2ddda; border-radius: 50%; }
   .dispatch-trip-steps li.is-current { color: #007e6b; font-weight: 700; }
   .dispatch-trip-steps li.is-done > span { color: #ffffff; background: #007e6b; border-color: #007e6b; }
+  .dispatch-trip-stop-copy { display: grid !important; justify-content: start !important; gap: 2px !important; min-width: 0; }
+  .dispatch-trip-stop-copy strong, .dispatch-reroute-stops strong { color: #172b34; font-size: 12px; }
+  .dispatch-trip-stop-copy small, .dispatch-reroute-stops small { color: #52666b; font-size: 11px; font-weight: 400; overflow-wrap: anywhere; }
+  .dispatch-reroute-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: fit-content; min-height: 38px; padding: 8px 12px; border: 1px solid #b5472b; border-radius: 8px; background: #fff8f4; color: #87361f; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .dispatch-reroute-panel { display: grid; gap: 12px; min-width: 0; padding: 13px; border: 1px solid #d7dfdd; border-radius: 10px; background: #fff; }
+  .dispatch-reroute-panel h3 { margin: 0; color: #172b34; font-size: 14px; }
+  .dispatch-reroute-panel > strong, .dispatch-reroute-schedule > strong { color: #52666b; font-size: 11px; }
+  .dispatch-reroute-stops { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+  .dispatch-reroute-stops li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px; border: 1px solid #e0e7e5; border-radius: 8px; }
+  .dispatch-reroute-stops li > span { display: grid; gap: 3px; min-width: 0; }
+  .dispatch-reroute-stops li > div { display: flex; gap: 5px; flex: none; }
+  .dispatch-reroute-stops button, .dispatch-reroute-stops li > div a { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid #dce4e3; border-radius: 7px; background: #f3f7f6; color: #172b34; text-decoration: none; cursor: pointer; }
+  .dispatch-reroute-stops button:disabled { opacity: .45; cursor: not-allowed; }
+  .dispatch-reroute-schedule { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #e0e7e5; }
+  .dispatch-reroute-schedule label, .dispatch-reroute-select { display: grid; gap: 5px; color: #52666b; font-size: 11px; }
+  .dispatch-reroute-schedule input, .dispatch-reroute-select select { width: 100%; min-height: 39px; padding: 8px 10px; border: 1px solid #cbd6d3; border-radius: 8px; background: #fff; color: #172b34; font: inherit; font-size: 12px; }
+  .dispatch-reroute-cancel { justify-self: start; color: #87361f; border-color: #e7c4b7; }
   .dispatch-bill-review .settlement-summary { margin: 0; }
   .bill-actual-total { display: grid; gap: 6px; color: #52666b; font-size: 12px; }
   .bill-actual-total input { min-height: 40px; padding: 9px 11px; border: 1px solid #d2ddda; border-radius: 8px; background: #ffffff; color: #172b34; }

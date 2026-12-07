@@ -28,11 +28,10 @@ export async function POST(request: Request) {
   try {
     if (input.kind === "test") {
       if (!verifyDispatchSession(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 })
-      if (!await consumeRateLimit(request, "dispatch-test-sms", 3, 3_600)) return NextResponse.json({ error: "Too many test messages. Try again later." }, { status: 429 })
       const settings = await getDriverAlertPhone()
       if (!settings.phone) return NextResponse.json({ error: "Save a driver alert phone number first." }, { status: 409 })
-      await sendTwilioSms({ to: settings.phone, body: "[Kia Carnival Ride & Shopping] Test notification from dispatch. Driver SMS alerts are configured." })
-      return NextResponse.json({ ok: true })
+      const sid = await sendTwilioSms({ to: settings.phone, body: "[Kia Carnival Ride & Shopping] Test notification from dispatch. Driver SMS alerts are configured." })
+      return NextResponse.json({ ok: true, sid })
     }
 
     const bookingId = input.bookingId

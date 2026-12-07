@@ -755,3 +755,47 @@ main { max-width: none; margin: 0; padding: 0; }
   .salon-deposit-amount { align-items: flex-start; }
   .salon-deposit-amount > span:first-child { min-width: 0; }
 }
+
+.booking-tracker { width: min(100% - 32px, 980px); margin: 24px auto 0; padding: 20px; color: var(--color-foreground); background: var(--color-card); border: 1px solid var(--color-border); border-radius: 14px; }
+.booking-tracker-heading { display: flex; align-items: center; gap: 11px; margin-bottom: 16px; }
+.booking-tracker-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; color: var(--color-primary); background: var(--color-background); border-radius: 10px; }
+.booking-tracker-heading h2 { margin: 0; font-size: 16px; letter-spacing: -.2px; }
+.booking-tracker-heading p { margin: 3px 0 0; color: var(--color-muted); font-size: 12px; }
+.booking-tracker-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.booking-tracker-form label { display: grid; gap: 5px; min-width: 0; color: var(--color-foreground); font-size: 11px; font-weight: 700; }
+.booking-tracker-form input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 11px; color: var(--color-foreground); background: var(--color-background); border: 1px solid var(--color-border); border-radius: 8px; font-size: 12px; }
+.booking-tracker-form label small { color: var(--color-muted); font-size: 10px; font-weight: 400; }
+.booking-tracker-submit { min-height: 42px; white-space: nowrap; }
+.booking-tracker-message, .booking-tracker-error { margin: 12px 0 0; font-size: 12px; }
+.booking-tracker-message { color: var(--color-muted); }
+.booking-tracker-error { color: #a13a32; }
+.booking-tracker-result { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-background); }
+.booking-tracker-result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--color-muted); font: 700 11px var(--font-geist-mono), monospace; }
+.booking-tracker-refresh { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 5px 9px; color: var(--color-foreground); background: var(--color-card); border: 1px solid var(--color-border); border-radius: 7px; font: 600 10px var(--font-geist-sans), Arial, sans-serif; }
+.booking-tracker-refresh:disabled { opacity: .6; }
+.booking-tracker-steps { display: flex; align-items: start; margin: 22px 0; padding: 0; list-style: none; }
+.booking-tracker-steps li { position: relative; display: grid; justify-items: center; gap: 7px; flex: 1; color: var(--color-muted); font-size: 10px; text-align: center; }
+.booking-tracker-steps li:not(:last-child)::after { position: absolute; top: 12px; left: calc(50% + 14px); right: calc(-50% + 14px); height: 1px; background: var(--color-border); content: ""; }
+.booking-tracker-step-dot { z-index: 1; display: grid; place-items: center; width: 25px; height: 25px; color: var(--color-muted); background: var(--color-card); border: 1px solid var(--color-border); border-radius: 50%; font-size: 10px; }
+.booking-tracker-steps li.is-current { color: var(--color-foreground); font-weight: 700; }
+.booking-tracker-steps li.is-current .booking-tracker-step-dot { color: var(--color-primary-foreground); background: var(--color-primary); border-color: var(--color-primary); }
+.booking-tracker-steps li.is-current:not(:last-child)::after { background: var(--color-primary); }
+.booking-tracker-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.booking-tracker-details > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 11px; background: var(--color-background); border-radius: 8px; }
+.booking-tracker-details dt { color: var(--color-muted); font-size: 10px; }
+.booking-tracker-details dd { margin: 0; color: var(--color-foreground); font-size: 12px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+.booking-tracker-details .booking-tracker-note { grid-column: 1 / -1; }
+.booking-tracker-details .booking-tracker-total { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.booking-tracker-details .booking-tracker-total dd { font-size: 16px; }
+.booking-tracker-updated { margin: 11px 0 0; color: var(--color-muted); font-size: 10px; text-align: right; }
+.booking-tracker-cancelled { margin: 0 0 12px; padding: 9px 11px; color: var(--color-foreground); background: var(--color-background); border-radius: 7px; font-size: 11px; }
+.is-spinning { animation: booking-tracker-spin 1s linear infinite; }
+@keyframes booking-tracker-spin { to { transform: rotate(360deg); } }
+@media (max-width: 680px) {
+  .booking-tracker { width: calc(100% - 20px); margin-top: 18px; padding: 15px; }
+  .booking-tracker-form { grid-template-columns: 1fr; gap: 10px; }
+  .booking-tracker-submit { justify-content: center; }
+  .booking-tracker-steps li { font-size: 8px; }
+  .booking-tracker-details { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .booking-tracker-details .booking-tracker-total { grid-column: 1 / -1; }
+}

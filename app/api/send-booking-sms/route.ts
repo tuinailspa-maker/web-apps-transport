@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { smsDispatches } from "@/lib/db/schema"
-import { consumeRateLimit, isSameOrigin, verifyDispatchSession } from "@/lib/dispatch-security"
+import { bookingTracking, smsDispatches } from "@/lib/db/schema"
+import { consumeRateLimit, hashCustomerPhone, isSameOrigin, verifyDispatchSession } from "@/lib/dispatch-security"
 import { normalizePhoneNumber } from "@/lib/sms-phone"
 import { sendTwilioSms, TwilioSmsError } from "@/lib/twilio-sms"
 import { getDriverAlertPhone } from "@/lib/driver-alert-settings"
@@ -64,14 +64,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "SMS booking limit reached. Please try again later or contact the driver directly." }, { status: 429 })
     }
 
+    const booking = input.booking
+    if (!booking || typeof booking !== "object" || Array.isArray(booking)) return NextResponse.json({ error: "The booking details could not be verified." }, { status: 400 })
+    const bookingData = booking as Record<string, unknown>
+    if (bookingData.id !== bookingId || bookingData.status !== "pending" || normalizePhoneNumber(bookingData.customerPhone) !== customerPhone) {
+      return NextResponse.json({ error: "The booking details could not be verified." }, { status: 400 })
+    }
+    const phoneHash = hashCustomerPhone(customerPhone)
+    if (!phoneHash) return NextResponse.json({ error: "Booking tracking is temporarily unavailable." }, { status: 503 })
+    const allowedBookingFields = [
+      "id", "createdAt", "status", "service", "requestType", "customerName", "customerPhone", "pickup", "dropoff", "date", "time", "routeType", "shoppingList", "customerNote", "budget", "subtotal", "promoCode", "promoDiscount", "driverPromotion", "driverPromoDiscount", "preDriverPromoSubtotal", "gst", "qst", "tipRate", "tipAmount", "cashDue", "actualItemTotal", "upfrontItemBudgetReceived", "upfrontItemBudgetConfirmed", "receiptNote", "finalDeliveryBill", "guarantee", "holdStatus", "holdAmount", "salonDepositAmount", "salonDepositReceived", "salonDepositConfirmed", "salonReceiptIssued", "salonReceiptIssuedAt", "paymentIntentId", "driverNote", "assignedDriver", "assistantSupport", "estimatedDurationMin", "estimatedTravelMin", "shoppingDurationMin", "loadingDurationMin", "bufferMin", "estimatedDistanceKm", "dispatchStatus",
+    ]
+    const trackingData = Object.fromEntries(allowedBookingFields.flatMap(key => {
+      const value = bookingData[key]
+      return value === null || typeof value === "string" && value.length <= 2_000 || typeof value === "number" && Number.isFinite(value) || typeof value === "boolean" ? [[key, value]] : []
+    }))
+    trackingData.customerPhone = customerPhone
+    await db.insert(bookingTracking).values({ bookingId, phoneHash, status: "pending", trackingData }).onConflictDoNothing()
     const settings = await getDriverAlertPhone()
     if (!settings.phone) return NextResponse.json({ error: "Driver SMS alerts have not been configured." }, { status: 503 })
-
     const [claim] = await db.insert(smsDispatches).values({ bookingId }).onConflictDoNothing().returning({ bookingId: smsDispatches.bookingId })
     if (!claim) return NextResponse.json({ ok: true, duplicate: true })
 
     const fee = ((feeCents as number) / 100).toFixed(2)
-    const customerMessage = `[Kia Carnival Ride & Shopping] Booking ${bookingId.slice(0, 8).toUpperCase()} received: ${(requestType as string).trim()}. ${date} at ${time}. Pickup: ${(pickup as string).trim()}. Drop-off: ${(dropoff as string).trim()}. Estimated service fee: CAD $${fee}. We will confirm shortly.`
+    const siteOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : new URL(request.url).origin
+    const trackingUrl = new URL("/", siteOrigin)
+    trackingUrl.searchParams.set("booking", bookingId.slice(0, 8).toUpperCase())
+    const customerMessage = `[Kia Carnival Ride & Shopping] Booking ${bookingId.slice(0, 8).toUpperCase()} received: ${(requestType as string).trim()}. ${date} at ${time}. Pickup: ${(pickup as string).trim()}. Drop-off: ${(dropoff as string).trim()}. Estimated service fee: CAD $${fee}. Track status: ${trackingUrl.toString()}`
     const driverMessage = `[Kia Carnival Ride & Shopping] NEW BOOKING ${bookingId.slice(0, 8).toUpperCase()} · ${(customerName as string).trim()} · ${customerPhone} · ${date} ${time} · ${(pickup as string).trim()} → ${(dropoff as string).trim()} · ${service} · CAD $${fee}`
     const notifications = [
       { recipient: "customer" as const, to: customerPhone, body: customerMessage },

@@ -51,6 +51,7 @@ export type StoredBooking = {
   time: string
   routeType: "local" | "intercity"
   shoppingList: string
+  customerNote?: string
   budget: number
   subtotal: number
   promoCode?: string
@@ -153,9 +154,17 @@ export function saveBooking(booking: StoredBooking) {
   return next
 }
 
-export function updateBooking(id: string, updates: Partial<StoredBooking>) {
+export function updateBooking(id: string, updates: Partial<StoredBooking>, syncDispatch = true) {
   const next = readBookings().map(booking => booking.id === id ? { ...booking, ...updates } : booking)
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   window.dispatchEvent(new Event(BOOKINGS_UPDATED_EVENT))
+  if (syncDispatch) {
+    void fetch("/api/booking-tracking", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId: id, updates }),
+      keepalive: true,
+    }).catch(() => undefined)
+  }
   return next
 }

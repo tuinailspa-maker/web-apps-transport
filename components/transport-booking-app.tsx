@@ -10,6 +10,7 @@ import { CardHoldForm } from "@/components/card-hold-form"
 import { CustomRequestModal, type CustomRequestDraft } from "@/components/custom-request-modal"
 import { DriverDispatchView } from "@/components/driver-dispatch-view"
 import { ItemAdvanceReceipt } from "@/components/item-advance-receipt"
+import { BookingTracker } from "@/components/booking-tracker"
 
 type Language = "EN" | "FR" | "VI"
 type Service = "cargo" | "shop"
@@ -158,6 +159,7 @@ export default function TransportBookingApp() {
   const [helpLoading, setHelpLoading] = useState(false)
   const [customerName, setCustomerName] = useState("")
   const [customerPhone, setCustomerPhone] = useState("")
+  const [customerNote, setCustomerNote] = useState("")
   const [contactError, setContactError] = useState("")
   const [smsConsent, setSmsConsent] = useState(false)
   const [notificationError, setNotificationError] = useState<string | null>(null)
@@ -411,7 +413,7 @@ export default function TransportBookingApp() {
       ? Math.max(0, finalDeliveryBill - (activeBooking.salonDepositConfirmed ? activeBooking.salonDepositReceived ?? 0 : 0))
       : Math.max(0, activeBooking.cashDue - activeBooking.tipAmount + tipAmount)
     const updated = { tipRate, tipAmount, finalDeliveryBill, cashDue }
-    updateBooking(activeBooking.id, updated)
+    updateBooking(activeBooking.id, updated, false)
     setActiveBooking({ ...activeBooking, ...updated })
   }
   const persistConfirmedBooking = () => {
@@ -438,6 +440,7 @@ export default function TransportBookingApp() {
       bufferMin: isToronto ? 60 : service === "shop" ? 20 : 25,
       estimatedDistanceKm: Math.round(distanceKm * 10) / 10,
       shoppingList: customRequestDraft?.details || (service === "shop" ? `${storeName ? `${storeName}: ` : ""}${shoppingList}` : cargoItems),
+      customerNote,
       budget: service === "shop" ? budget : 0,
       subtotal,
       gst: gstAmount,
@@ -528,6 +531,8 @@ export default function TransportBookingApp() {
 
       <div className="section-head" hidden={admin}><div><div className="section-kicker">{t.stepOne}</div><h2 className="section-title">{t.stepOneSub}</h2></div><div className="section-caption">{t.vehicle}</div></div>
 
+      <div hidden={admin}><BookingTracker language={language}/></div>
+
       {!booking ? <div className="booking-layout" hidden={admin}>
         <section className="form-panel">
           <div className="step-header"><div className="step-title"><div className="step-number">{step}</div><div><h2>{step === 1 ? t.stepOne : t.stepTwo}</h2><p>{step === 1 ? t.stepOneSub : t.stepTwoSub}</p></div></div><div className="step-dots"><span className={`step-dot${step >= 1 ? " active" : ""}`}/><span className={`step-dot${step >= 2 ? " active" : ""}`}/></div></div>
@@ -543,7 +548,7 @@ export default function TransportBookingApp() {
               })}</div>{!Array.from({ length: 24 }, (_, hour) => isSlotAvailable(hour)).some(Boolean) && <p className="availability-hint" role="status">{availabilityCopy[language].full}</p>}{availabilityError && <p className="form-error" role="alert">{availabilityError}</p>}</div>
               {service === "cargo" && <><Field label={t.itemDesc}><input aria-label={t.itemDesc} value={cargoItems} onChange={event => setCargoItems(event.target.value)} placeholder={language === "FR" ? "Ex. canapé, boîtes…" : language === "VI" ? "VD: sofa, thùng đồ…" : "e.g. sofa, moving boxes…"}/></Field><Field label={t.boxes}><select aria-label={t.boxes} defaultValue="few"><option value="few">1–5</option><option value="some">6–10</option><option value="large">Large item</option></select></Field></>}
               {service === "shop" && <><Field label={t.storeLocation}><input aria-label={t.storeLocation} value={storeName} onChange={event => { setStoreName(event.target.value); setRouteMetrics(null) }} placeholder={t.storeOptional}/></Field><Field label={t.deliveryAddress}><input aria-label={t.deliveryAddress} aria-required="true" aria-invalid={Boolean(contactError && !dropoff.trim())} required value={dropoff} onChange={event => { setLocation(event.target.value, "dropoff"); setContactError("") }} placeholder={t.deliveryPlaceholder}/></Field><Field label={t.list} full><textarea aria-label={t.list} value={shoppingList} onChange={event => setShoppingList(event.target.value)} placeholder={language === "FR" ? "Ajoutez des articles, quantités ou préférences…" : language === "VI" ? "Ghi mặt hàng, số lượng hoặc yêu cầu…" : "Add items, quantities, or preferences…"}/></Field></>}
-              <Field label={t.notes} full><textarea aria-label={t.notes} placeholder={t.notesHint}/></Field>
+              <Field label={t.notes} full><textarea aria-label={t.notes} value={customerNote} onChange={event => setCustomerNote(event.target.value.slice(0, 1000))} maxLength={1000} placeholder={t.notesHint}/></Field>
             </div>
             <label className="sms-consent"><input type="checkbox" checked={smsConsent} onChange={event => { setSmsConsent(event.target.checked); if (event.target.checked) setContactError("") }}/><span>{t.smsConsent}</span></label>
             {contactError && <p className="form-error" role="alert">{contactError}</p>}
@@ -553,7 +558,7 @@ export default function TransportBookingApp() {
             {guarantee === "hold" && holdDetails && <div className="hold-authorized" role="status"><ShieldCheck size={16}/><span><strong>{extra.holdReady}</strong><small>{formatHoldCurrency(holdDetails.amount / 100, language)} · {extra.cardHoldPolicy}</small></span></div>}
             {releaseError && <p className="form-error" role="alert">{releaseError}</p>}
               {guarantee === "salon_cash" ? <div className="salon-receipt-status" role="status"><WalletCards size={15}/><span>{salonText.receiptPending}</span></div> : <div className="hold-note"><CreditCard size={15} style={{flex:"none",marginTop:1}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc} {guarantee === "hold" ? extra.cardHoldPolicy : guarantee === "interac" ? t.interacDesc : extra.cashFirst}</span></div>}
-            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails || guarantee === "salon_cash" && effectiveSalonDeposit <= 0} onClick={() => { if (!isSlotAvailable(Number(timeSlot.split(":")[0]), service, readBookings(), readDispatchAvailabilitySettings())) { setAvailabilityError(availabilityCopy[language].stale); setStep(1); return } setAvailabilityError(""); const savedBooking = persistConfirmedBooking(); setBooking(true); setStatus(0); setNotificationError(null); void fetch("/api/send-booking-sms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "booking", smsConsent, bookingId: savedBooking.id, customerName: savedBooking.customerName, customerPhone: savedBooking.customerPhone, service: savedBooking.service, requestType: savedBooking.requestType, pickup: savedBooking.pickup || "To be confirmed", dropoff: savedBooking.dropoff || "To be confirmed", date: savedBooking.date, time: savedBooking.time, feeCents: Math.round((savedBooking.subtotal + savedBooking.gst + savedBooking.qst + savedBooking.tipAmount) * 100) }) }).then(async response => {
+            <div className="panel-actions"><button className="button-secondary" onClick={async () => { if (!await releaseAuthorizedHold()) return; setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setStep(1) }}><ArrowLeft size={14}/>{t.back}</button><button className="button-primary" disabled={guarantee === "hold" && !holdDetails || guarantee === "salon_cash" && effectiveSalonDeposit <= 0} onClick={() => { if (!isSlotAvailable(Number(timeSlot.split(":")[0]), service, readBookings(), readDispatchAvailabilitySettings())) { setAvailabilityError(availabilityCopy[language].stale); setStep(1); return } setAvailabilityError(""); const savedBooking = persistConfirmedBooking(); setBooking(true); setStatus(0); setNotificationError(null); void fetch("/api/send-booking-sms", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "booking", smsConsent, bookingId: savedBooking.id, customerName: savedBooking.customerName, customerPhone: savedBooking.customerPhone, service: savedBooking.service, requestType: savedBooking.requestType, pickup: savedBooking.pickup || "To be confirmed", dropoff: savedBooking.dropoff || "To be confirmed", date: savedBooking.date, time: savedBooking.time, feeCents: Math.round((savedBooking.subtotal + savedBooking.gst + savedBooking.qst + savedBooking.tipAmount) * 100), booking: savedBooking }) }).then(async response => {
                 const result = await response.json().catch(() => null)
                 if (response.ok) return
                 const failures = Array.isArray(result?.failures) ? result.failures.filter((failure: unknown): failure is { recipient: string; error: string; code: number | null } => Boolean(failure) && typeof failure === "object" && typeof (failure as { recipient?: unknown }).recipient === "string" && typeof (failure as { error?: unknown }).error === "string") : []
@@ -565,7 +570,7 @@ export default function TransportBookingApp() {
           </>}
         </section>
         <aside className="summary-panel"><div className="summary-top"><h3>{t.estimate}</h3><span className="live-badge"><span className="live-dot"/>{t.local}</span></div><div className="summary-service"><span className="summary-service-icon">{service === "cargo" ? <BriefcaseBusiness size={17}/> : <ShoppingBasket size={18}/>}</span><span><strong>{t[service]}</strong><span>{t.vehicle}</span></span></div><div className="summary-line"><span>{service === "shop" ? t.storeLocation : t.pickup}</span><strong>{service === "shop" ? storeName || t.storeOptional : pickup || "—"}</strong></div><div className="summary-line"><span>{service === "shop" ? t.deliveryAddress : t.dropoff}</span><strong>{dropoff || "—"}</strong></div><div className="summary-line"><span>{t.date}</span><strong>{dateLabel} · {timeLabel}</strong></div><div className="price-total"><span>{t.total}</span><strong>${cashDue.toFixed(2)} <span className="cad">CAD</span></strong></div><div className="cash-note"><WalletCards size={15} style={{flex:"none"}}/><span><strong>{t.cash}</strong><br/>{t.cashDesc}</span></div></aside>
-      </div> : <section className="confirmation-panel" hidden={admin}><div className="confirmation-head"><div style={{display:"flex",alignItems:"center",gap:13}}><span className="confirmed-icon"><BadgeCheck size={24}/></span><div><h2>{t.successTitle}</h2><p>{t.successSub}</p>{notificationError && <p className="form-error" role="alert">{notificationError}</p>}</div></div><span className="booking-id">{t.booking} #MC-2026</span></div>
+      </div> : <section className="confirmation-panel" hidden={admin}><div className="confirmation-head"><div style={{display:"flex",alignItems:"center",gap:13}}><span className="confirmed-icon"><BadgeCheck size={24}/></span><div><h2>{t.successTitle}</h2><p>{t.successSub}</p>{notificationError && <p className="form-error" role="alert">{notificationError}</p>}</div></div><span className="booking-id">{t.booking} #{activeBooking?.id.slice(0, 8).toUpperCase()}</span></div>
         <div className="tracker">{[t.requested,t.confirmed,t.progress,guarantee === "hold" ? t.completed : guarantee === "interac" ? t.interacCompleted : extra.completedCash].map((label,index) => <div key={label} className={`tracker-step${index <= status ? " done" : ""}`}><span className="tracker-dot">{index < status ? <Check size={13}/> : index + 1}</span>{label}</div>)}</div>
         <div className="confirm-details"><div className="detail-box"><span>{t.service}</span><strong>{t[service]}</strong></div><div className="detail-box"><span>{service === "shop" ? t.deliveryAddress : t.route}</span><strong>{service === "shop" ? dropoff : `${pickup} → ${dropoff}`}</strong></div><div className="detail-box"><span>{t.eta}</span><strong>{dateLabel} · {timeLabel}</strong></div></div>
         {customRequestDraft && <div className="custom-request-summary"><strong>{customRequestTypeLabel(customRequestDraft.requestType)}</strong><p>{customRequestDraft.details}</p><small>{customRequestDraft.contactName} · {customRequestDraft.contactPhone} · {customRequestDraft.contactMethod}</small></div>}

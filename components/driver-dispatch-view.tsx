@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, type FormEvent } from "react"
+import useSWR from "swr"
 import { ArrowLeft, CarFront, Check, Clock3, CreditCard, LockKeyhole, LockKeyholeOpen, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, Tag, WalletCards } from "lucide-react"
 import { calculateDriverPromotionDiscount, roundCurrency, type DriverPromotion } from "@/lib/booking-pricing"
 import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
@@ -25,6 +26,14 @@ const salonAdminCopy: Record<Language, { appointmentHours: string; title: string
 
 const statusOrder: BookingStatus[] = ["pending", "confirmed", "in_progress", "completed", "cancelled"]
 const money = (amount: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(amount)
+
+async function fetchDispatchBookings(url: string): Promise<StoredBooking[]> {
+  const response = await fetch(url, { cache: "no-store" })
+  if (!response.ok) throw new Error("Dispatch bookings unavailable")
+  const result = await response.json()
+  return Array.isArray(result.bookings) ? result.bookings as StoredBooking[] : []
+}
+
 const dispatchPinCopy = {
   EN: { title: "Driver / Dispatch access", description: "Enter the PIN to open the operations screen.", label: "Access PIN", submit: "Unlock dispatch", invalid: "That PIN is not correct. Try again.", lock: "Lock dispatch", hint: "Dispatch access expires after 8 hours" },
   FR: { title: "Accès chauffeur / répartition", description: "Entrez le NIP pour ouvrir l’écran des opérations.", label: "NIP d’accès", submit: "Déverrouiller", invalid: "NIP incorrect. Réessayez.", lock: "Verrouiller", hint: "L’accès expire après 8 heures" },
@@ -58,6 +67,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   const [testSmsResult, setTestSmsResult] = useState<{ ok: boolean; text: string } | null>(null)
   const [customPromotionKind, setCustomPromotionKind] = useState<"percent" | "fixed">("percent")
   const [customPromotionValue, setCustomPromotionValue] = useState(10)
+  const { data: sharedBookings } = useSWR(unlocked ? "/api/booking-tracking?dispatch=1" : null, fetchDispatchBookings, { refreshInterval: 10_000, revalidateOnFocus: true })
   const pinText = dispatchPinCopy[language]
   const smsText = smsDispatchCopy[language]
 
@@ -142,6 +152,13 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
       window.removeEventListener("storage", refresh)
     }
   }, [])
+
+  useEffect(() => {
+    if (!sharedBookings) return
+    const remoteIds = new Set(sharedBookings.map(booking => booking.id))
+    const localOnly = readBookings().filter(booking => !remoteIds.has(booking.id))
+    setBookings([...sharedBookings, ...localOnly])
+  }, [sharedBookings])
 
   const counts = useMemo(() => statusOrder.reduce((result, status) => {
     result[status] = bookings.filter(booking => booking.status === status).length

@@ -65,6 +65,13 @@ export function hashCustomerPhone(phone: string) {
   return secret ? createHmac("sha256", secret).update(`booking-phone:${phone}`).digest("hex") : null
 }
 
+export function hashCustomerPhoneLastTen(phone: string) {
+  const digits = phone.replace(/\D/g, "")
+  if (digits.length < 10) return null
+  const secret = sessionSecret()
+  return secret ? createHmac("sha256", secret).update(`booking-phone:${digits.slice(-10)}`).digest("hex") : null
+}
+
 export function verifyDispatchPin(input: unknown) {
   const configuredPin = process.env.DRIVER_DISPATCH_PIN
   return typeof input === "string" && input.length <= 64 && Boolean(configuredPin) && secureCompare(input, configuredPin!)

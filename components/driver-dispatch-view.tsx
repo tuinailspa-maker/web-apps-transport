@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 import useSWR from "swr"
 import { ArrowLeft, CarFront, Check, Clock3, CreditCard, LockKeyhole, LockKeyholeOpen, MapPin, Navigation, Phone, Route, ShieldCheck, ShoppingBasket, Tag, WalletCards } from "lucide-react"
 import { calculateDriverPromotionDiscount, roundCurrency, type DriverPromotion } from "@/lib/booking-pricing"
-import { BOOKINGS_UPDATED_EVENT, readBookings, updateBooking, type BookingStatus, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
+import { updateBooking, type BookingStatus, type SalonDropoffSettings, type StoredBooking } from "@/lib/booking-store"
 import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMoney, settlementLabels } from "@/lib/personal-shopper-settlement"
 import { ItemAdvanceReceipt } from "@/components/item-advance-receipt"
 import { AppointmentDispatchCalendar } from "@/components/appointment-dispatch-calendar"
@@ -143,21 +143,8 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   }
 
   useEffect(() => {
-    const refresh = () => setBookings(readBookings())
-    refresh()
-    window.addEventListener(BOOKINGS_UPDATED_EVENT, refresh)
-    window.addEventListener("storage", refresh)
-    return () => {
-      window.removeEventListener(BOOKINGS_UPDATED_EVENT, refresh)
-      window.removeEventListener("storage", refresh)
-    }
-  }, [])
-
-  useEffect(() => {
     if (!sharedBookings) return
-    const remoteIds = new Set(sharedBookings.map(booking => booking.id))
-    const localOnly = readBookings().filter(booking => !remoteIds.has(booking.id))
-    setBookings([...sharedBookings, ...localOnly])
+    setBookings(sharedBookings)
   }, [sharedBookings])
 
   const counts = useMemo(() => statusOrder.reduce((result, status) => {

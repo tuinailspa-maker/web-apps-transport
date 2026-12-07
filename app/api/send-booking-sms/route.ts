@@ -76,14 +76,16 @@ export async function POST(request: Request) {
     ])
     const failedResult = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
     if (failedResult) {
-      const message = failedResult.reason instanceof TwilioSmsError
-        ? failedResult.reason.message
-        : "One or more booking notifications could not be sent."
-      return NextResponse.json({ error: message }, { status: 502 })
+      if (failedResult.reason instanceof TwilioSmsError) {
+        return NextResponse.json({ error: failedResult.reason.message, code: failedResult.reason.code }, { status: 502 })
+      }
+      return NextResponse.json({ error: "One or more booking notifications could not be sent." }, { status: 502 })
     }
     return NextResponse.json({ ok: true })
   } catch (error) {
-    if (error instanceof TwilioSmsError) return NextResponse.json({ error: error.message }, { status: 502 })
+    if (error instanceof TwilioSmsError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 502 })
+    }
     return NextResponse.json({ error: "SMS notifications are temporarily unavailable." }, { status: 503 })
   }
 }

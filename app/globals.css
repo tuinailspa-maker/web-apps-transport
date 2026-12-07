@@ -681,6 +681,7 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-route-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .dispatch-route-links .calendar-route-link { display: inline-flex; align-items: center; gap: 5px; }
 .dispatch-route-links .calendar-route-link.secondary { color: #52666b; font-size: 10px; }
+.dispatch-route-links .start-route-button { padding: 7px 9px; color: #006d5d; background: #eef6f4; border: 1px solid #b4dfd6; border-radius: 7px; font: inherit; cursor: pointer; }
 .dispatch-route-stops { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 16px; margin: 0; padding: 0; list-style: none; }
 .dispatch-route-stops li { display: flex; align-items: flex-start; gap: 9px; min-width: 0; padding: 10px 0; border-top: 1px solid #f2f5f3; }
 .dispatch-route-number { display: grid; flex: none; place-items: center; width: 25px; height: 25px; color: #ffffff; background: #007e6b; border-radius: 50%; font-size: 11px; font-weight: 750; }

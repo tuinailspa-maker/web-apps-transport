@@ -52,6 +52,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   const salonT = salonAdminCopy[language]
   const settlement = settlementLabels[language]
   const [bookings, setBookings] = useState<StoredBooking[]>([])
+  const [routeStartRequest, setRouteStartRequest] = useState<{ date: string; bookingIds: string[]; token: number } | null>(null)
   const [activeStatus, setActiveStatus] = useState<BookingStatus>("pending")
   const [routeFilter, setRouteFilter] = useState<"all" | "local" | "intercity">("all")
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null)
@@ -158,6 +159,23 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
     setActionError(null)
     const dispatchStatus = status === "confirmed" ? "assigned" : status === "in_progress" ? "in_progress" : status === "completed" ? "completed" : "pending"
     setBookings(updateBooking(booking.id, { status, dispatchStatus }))
+  }
+
+  const startTripGroup = (requestedBookings: StoredBooking[]) => {
+    const eligible = requestedBookings.filter(booking => booking.status === "confirmed")
+    if (!eligible.length) return
+    setActionError(null)
+    let nextBookings = bookings
+    for (const booking of eligible) {
+      nextBookings = updateBooking(booking.id, { status: "in_progress", dispatchStatus: "in_progress" })
+    }
+    setBookings(nextBookings)
+    setRouteStartRequest(previous => ({ date: eligible[0].date, bookingIds: eligible.map(booking => booking.id), token: (previous?.token ?? 0) + 1 }))
+  }
+
+  const startTripForBooking = (booking: StoredBooking) => {
+    const hour = booking.time.slice(0, 2)
+    startTripGroup(bookings.filter(item => item.status === "confirmed" && item.date === booking.date && item.time.slice(0, 2) === hour))
   }
 
   const applyDriverPromotion = (booking: StoredBooking, promotion?: DriverPromotion) => {
@@ -302,7 +320,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
           <label>{salonT.phone}<input type="tel" value={salonDropoffSettings.contactPhone} placeholder={salonT.phoneHint} onChange={event => onSalonDropoffSettingsChange({ ...salonDropoffSettings, contactPhone: event.target.value })}/></label>
         </div>
       </section>
-      <AppointmentDispatchCalendar language={language} bookings={bookings} onBookingsChange={setBookings} actionError={actionError} onStatusChange={(booking, status) => {
+      <AppointmentDispatchCalendar language={language} bookings={bookings} onBookingsChange={setBookings} onStartTrip={startTripGroup} routeStartRequest={routeStartRequest} actionError={actionError} onStatusChange={(booking, status) => {
         if (status === "completed") {
           if (booking.status !== "in_progress") return
           if (booking.service === "shop" && booking.actualItemTotal === undefined) {
@@ -396,7 +414,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
           <div className="dispatch-actions">
             {booking.status === "pending" && <button className="button-primary" onClick={() => updateStatus(booking, "confirmed")}><Check size={15}/>{t.confirm}</button>}
             {booking.status === "confirmed" && <>
-              <button className="button-primary" onClick={() => updateStatus(booking, "in_progress")}><Navigation size={15}/>{t.start}</button>
+              <button className="button-primary" onClick={() => startTripForBooking(booking)}><Navigation size={15}/>{t.start}</button>
               <button className="button-secondary" disabled={busyBookingId === booking.id} onClick={() => void handleHoldAction(booking, "release", "cancelled")}>{t.cancelOnTime}</button>
               <button className="button-secondary" disabled={busyBookingId === booking.id} onClick={() => void handleHoldAction(booking, "capture", "cancelled")}>{busyBookingId === booking.id ? t.actionBusy : t.lateCancel}</button>
             </>}

@@ -9,7 +9,8 @@ type Language = "EN" | "FR" | "VI"
 type DayStaff = { driver: string; assistant: string; hasAssistant: boolean }
 type TimeRange = "full" | "morning" | "afternoon"
 type ScheduleSettings = { staffByDate: Record<string, DayStaff>; timeRange: TimeRange; routeOrderByDate: Record<string, string[]> }
-type Props = { language: Language; bookings: StoredBooking[]; onBookingsChange: (bookings: StoredBooking[]) => void; onStatusChange: (booking: StoredBooking, status: DispatchStatus) => void; actionError: string | null }
+type RouteStartRequest = { date: string; bookingIds: string[]; token: number }
+type Props = { language: Language; bookings: StoredBooking[]; onBookingsChange: (bookings: StoredBooking[]) => void; onStatusChange: (booking: StoredBooking, status: DispatchStatus) => void; onStartTrip: (bookings: StoredBooking[]) => void; routeStartRequest: RouteStartRequest | null; actionError: string | null }
 
 const COPY = {
   EN: { title: "Appointments", subtitle: "Driver and assistant coverage by day", day: "Day", week: "Week", all: "All", primary: "Driver", assistant: "Assistant", unassigned: "Unassigned", driverName: "Driver name", assistantName: "Assistant name", withAssistant: "Assistant on duty", noAppointments: "No appointments", pending: "Pending", assigned: "Assigned", confirmed: "Assigned", in_progress: "In progress", completed: "Completed", status: "Booking status", conflict: "Time conflict", capacity: "Slot full", conflictDetail: "Driver-only day: another order is already scheduled in this hour.", capacityDetail: "Up to four shopper orders can share this hour with an assistant.", customer: "Customer", service: "Service", prev: "Previous week", next: "Next week", today: "Today", hoursFilter: "Hours", fullDay: "Full day (12 AM – 11 PM)", morningOnly: "Morning (12 AM – 12 PM)", afternoonOnly: "Afternoon / Evening (1 PM – 11 PM)", morning: "Morning · 12 AM–12 PM", afternoon: "Afternoon & evening · 1–11 PM", route: "Route", noDriver: "Set a driver", shopper: "Personal shopper", cargo: "Cargo", noSlot: "No appointments in this hour", assignment: "Assigned to", move: "Move", drag: "Drag to reschedule", cancelMove: "Cancel move", selectMove: "Select an appointment, then choose a destination time.", moved: "Appointment moved.", moveConflict: "This time is already occupied on a driver-only day.", moveCapacity: "An assistant day can group up to four shopper bookings per hour.", dateFormat: "en-CA" },
@@ -29,9 +30,9 @@ const hourLabel = (hour: number, language: Language) => {
 }
 const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.dispatchStatus ?? (booking.status === "confirmed" ? "assigned" : booking.status === "cancelled" ? "pending" : booking.status)
 const ROUTE_COPY = {
-  EN: { autoRoute: "Batch & optimize route", optimizing: "Optimizing route…", optimized: "Route optimized", openRoute: "Open Route in Google Maps", continueRoute: "Open next segment", segment: "Segment", pickup: "Pickup / store", delivery: "Delivery", mapTitle: "Optimized route", loading: "Calculating the driving route…", mapUnavailable: "Google Maps is unavailable. Check the Maps JavaScript API key and enabled APIs.", routeUnavailable: "A route could not be calculated. Check the addresses and Routes API access.", waypointsLimit: "This batch is too large for one Routes API request. Split it into smaller batches.", routeStart: "Starts at the first pickup", routeStops: "route stops", booking: "booking", bookings: "bookings", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loadingWork: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
-  FR: { autoRoute: "Grouper et optimiser l’itinéraire", optimizing: "Optimisation de l’itinéraire…", optimized: "Itinéraire optimisé", openRoute: "Ouvrir l’itinéraire dans Google Maps", continueRoute: "Ouvrir le segment suivant", segment: "Segment", pickup: "Prise en charge / magasin", delivery: "Livraison", mapTitle: "Itinéraire optimisé", loading: "Calcul de l’itinéraire…", mapUnavailable: "Google Maps est indisponible. Vérifiez la clé API Maps JavaScript et les API activées.", routeUnavailable: "Impossible de calculer l’itinéraire. Vérifiez les adresses et l’accès à Routes API.", waypointsLimit: "Ce groupe est trop important pour une seule demande Routes. Divisez-le en groupes plus petits.", routeStart: "Départ au premier ramassage", routeStops: "arrêts", booking: "réservation", bookings: "réservations", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loadingWork: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
-  VI: { autoRoute: "Gộp đơn & Sắp xếp lộ trình", optimizing: "Đang tối ưu lộ trình…", optimized: "Đã tối ưu lộ trình", openRoute: "Mở lộ trình trên Google Maps", continueRoute: "Mở chặng tiếp theo", segment: "Chặng", pickup: "Điểm lấy hàng / cửa hàng", delivery: "Điểm giao hàng", mapTitle: "Lộ trình đã tối ưu", loading: "Đang tính tuyến đường…", mapUnavailable: "Google Maps hiện không khả dụng. Hãy kiểm tra API key và các API đã bật.", routeUnavailable: "Không thể tính lộ trình. Hãy kiểm tra địa chỉ và quyền truy cập Routes API.", waypointsLimit: "Lô này quá lớn cho một yêu cầu Routes. Hãy chia thành các lô nhỏ hơn.", routeStart: "Bắt đầu tại điểm lấy hàng đầu tiên", routeStops: "điểm dừng", booking: "đơn hàng", bookings: "đơn hàng", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loadingWork: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
+  EN: { autoRoute: "Batch & optimize route", optimizing: "Optimizing route…", optimized: "Route optimized", openRoute: "Open Route in Google Maps ↗", continueRoute: "Open next segment", segment: "Segment", pickup: "Pickup / store", delivery: "Delivery", mapTitle: "Optimized route", loading: "Calculating the driving route…", mapUnavailable: "Google Maps is unavailable. Check the Maps JavaScript API key and enabled APIs.", routeUnavailable: "A route could not be calculated. Check the addresses and Google Maps Directions access.", waypointsLimit: "This batch exceeds Google Maps’ waypoint limit. Split it into smaller batches.", startRoute: "Start Optimized Route", routeStart: "Starts at the driver’s current location", routeStops: "route stops", booking: "booking", bookings: "bookings", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loadingWork: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
+  FR: { autoRoute: "Grouper et optimiser l’itinéraire", optimizing: "Optimisation de l’itinéraire…", optimized: "Itinéraire optimisé", openRoute: "Ouvrir l’itinéraire dans Google Maps ↗", continueRoute: "Ouvrir le segment suivant", segment: "Segment", pickup: "Prise en charge / magasin", delivery: "Livraison", mapTitle: "Itinéraire optimisé", loading: "Calcul de l’itinéraire…", mapUnavailable: "Google Maps est indisponible. Vérifiez la clé API Maps JavaScript et les API activées.", routeUnavailable: "Impossible de calculer l’itinéraire. Vérifiez les adresses et l’accès à Google Maps Directions.", waypointsLimit: "Ce groupe dépasse la limite d’étapes Google Maps. Divisez-le en groupes plus petits.", startRoute: "Démarrer l’itinéraire optimisé", routeStart: "Départ à la position actuelle du chauffeur", routeStops: "arrêts", booking: "réservation", bookings: "réservations", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loadingWork: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
+  VI: { autoRoute: "Gộp đơn & Sắp xếp lộ trình", optimizing: "Đang tối ưu lộ trình…", optimized: "Đã tối ưu lộ trình", openRoute: "Mở lộ trình trên Google Maps ↗", continueRoute: "Mở chặng tiếp theo", segment: "Chặng", pickup: "Điểm lấy hàng / cửa hàng", delivery: "Điểm giao hàng", mapTitle: "Lộ trình đã tối ưu", loading: "Đang tính tuyến đường…", mapUnavailable: "Google Maps hiện không khả dụng. Hãy kiểm tra API key và các API đã bật.", routeUnavailable: "Không thể tính lộ trình. Hãy kiểm tra địa chỉ và quyền truy cập Google Maps Directions.", waypointsLimit: "Lô này vượt quá giới hạn điểm dừng của Google Maps. Hãy chia thành các lô nhỏ hơn.", startRoute: "Bắt đầu chuyến theo lộ trình tối ưu", routeStart: "Bắt đầu tại vị trí hiện tại của tài xế", routeStops: "điểm dừng", booking: "đơn hàng", bookings: "đơn hàng", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loadingWork: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
 } satisfies Record<Language, Record<string, string>>
 const addressTokens = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["street", "avenue", "boulevard", "rue", "montreal", "montreal", "quebec", "qc", "road", "drive", "north", "south", "east", "west"].includes(token))
 const addressAffinity = (left: string, right: string) => {
@@ -42,7 +43,7 @@ const addressAffinity = (left: string, right: string) => {
   return shared / new Set([...a, ...b]).size
 }
 
-export function AppointmentDispatchCalendar({ language, bookings, onBookingsChange, onStatusChange, actionError }: Props) {
+export function AppointmentDispatchCalendar({ language, bookings, onBookingsChange, onStatusChange, onStartTrip, routeStartRequest, actionError }: Props) {
   const t = COPY[language]
   const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, timeRange: "full", routeOrderByDate: {} })
   const [view, setView] = useState<"day" | "week">("week")
@@ -56,6 +57,17 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   const [routeRequestId, setRouteRequestId] = useState(0)
   const [routeBusy, setRouteBusy] = useState(false)
   const [routeMetrics, setRouteMetrics] = useState<{ date: string; distanceKm: number; durationMinutes: number; stopCount: number } | null>(null)
+  const [routeStartBookingIds, setRouteStartBookingIds] = useState<string[] | null>(null)
+
+  useEffect(() => {
+    if (!routeStartRequest) return
+    setSelectedDate(routeStartRequest.date)
+    setView("day")
+    setRouteStartBookingIds(routeStartRequest.bookingIds)
+    setRouteRequestedDate(routeStartRequest.date)
+    setRouteMetrics(null)
+    setRouteRequestId(id => id + 1)
+  }, [routeStartRequest?.token])
 
   useEffect(() => {
     try {
@@ -103,6 +115,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     })
   }
   const autoRouteForDate = (key: string) => {
+    setRouteStartBookingIds(null)
     setRouteRequestedDate(key)
     setRouteMetrics(null)
     setMoveMessage(null)
@@ -118,7 +131,15 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     saveSettings({ ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [key]: current } })
   }
   const dayRoute = routeForDate(selectedDate)
-  const routeCandidates = useMemo(() => activeBookings.filter(booking => booking.date === selectedDate).sort((left, right) => left.time.localeCompare(right.time)), [activeBookings, selectedDate])
+  const routeCandidates = useMemo(() => {
+    if (routeStartBookingIds) {
+      return routeStartBookingIds.map(id => activeBookings.find(booking => booking.id === id)).filter((booking): booking is StoredBooking => Boolean(booking))
+    }
+    const confirmedForDay = activeBookings.filter(booking => booking.date === selectedDate && booking.status === "confirmed").sort((left, right) => left.time.localeCompare(right.time))
+    const selectedBooking = confirmedForDay.find(booking => booking.id === selectedBookingId)
+    const targetHour = selectedBooking?.time.slice(0, 2) ?? confirmedForDay[0]?.time.slice(0, 2)
+    return targetHour ? confirmedForDay.filter(booking => booking.time.slice(0, 2) === targetHour) : []
+  }, [activeBookings, routeStartBookingIds, selectedBookingId, selectedDate])
   const routeClusters: { bookings: StoredBooking[]; addresses: string[] }[] = []
   for (const booking of dayRoute) {
     const addresses = [booking.pickup, booking.dropoff].filter(Boolean)
@@ -203,12 +224,12 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     <div className="square-calendar-toolbar">
       <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
       <div className="calendar-toolbar-actions">
-        <button className="calendar-hours-toggle auto-route-button" type="button" onClick={() => autoRouteForDate(selectedDate)} disabled={!dayRoute.length || routeBusy}><Route size={14}/>{routeBusy ? ROUTE_COPY[language].optimizing : ROUTE_COPY[language].autoRoute}</button>
+        <button className="calendar-hours-toggle auto-route-button" type="button" onClick={() => autoRouteForDate(selectedDate)} disabled={!routeCandidates.length || routeBusy}><Route size={14}/>{routeBusy ? ROUTE_COPY[language].optimizing : ROUTE_COPY[language].autoRoute}</button>
         {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
       </div>
     </div>
     {dayRoute.length > 0 && <div className="calendar-route-summary" aria-live="polite"><div><strong>{ROUTE_COPY[language].total} · {selectedDate}</strong><span>{routeMetrics?.date === selectedDate ? routeMetrics.stopCount : dayRoute.length} {routeMetrics?.date === selectedDate ? (routeMetrics.stopCount === 1 ? ROUTE_COPY[language].stop : ROUTE_COPY[language].stops) : (dayRoute.length === 1 ? ROUTE_COPY[language].booking : ROUTE_COPY[language].bookings)}</span>{routeMetrics?.date === selectedDate && <><span>{routeMetrics.distanceKm.toFixed(1)} {ROUTE_COPY[language].distance}</span><span>{Math.round(routeMetrics.durationMinutes)} {ROUTE_COPY[language].duration}</span></>}</div></div>}
-    {routeRequestedDate === selectedDate && routeCandidates.length > 0 && <DispatchRouteMap bookings={routeCandidates} requestId={routeRequestId} labels={ROUTE_COPY[language]} onBusyChange={setRouteBusy} onOptimized={summary => {
+    {routeRequestedDate === selectedDate && routeCandidates.length > 0 && <DispatchRouteMap bookings={routeCandidates} requestId={routeRequestId} labels={ROUTE_COPY[language]} onStartTrip={onStartTrip} onBusyChange={setRouteBusy} onOptimized={summary => {
       saveSettings({ ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [selectedDate]: summary.bookingIds } })
       setRouteMetrics({ date: selectedDate, distanceKm: summary.distanceKm, durationMinutes: summary.durationMinutes, stopCount: summary.stopCount })
       setMoveMessage({ text: ROUTE_COPY[language].optimized, error: false })

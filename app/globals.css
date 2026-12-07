@@ -189,7 +189,10 @@ main { max-width: 1440px; margin: auto; padding: 0 32px 56px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field.full { grid-column: 1/-1; }
 .field label, .field-label { color: #172b34; font-size: 10px; font-weight: 650; }
-.availability-field { gap: 7px; }
+  .availability-field { gap: 7px; }
+  .sms-consent { grid-column: 1/-1; display: flex; align-items: flex-start; gap: 9px; color: #172b34; font-size: 14px; line-height: 1.5; }
+  .sms-consent input { flex: none; width: 16px; height: 16px; margin-top: 2px; accent-color: #00a88f; }
+
 .availability-field .field-label { font-size: 14px; }
 .availability-hint { margin: 0; color: #77858a; font-size: 14px; line-height: 1.5; }
 .availability-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }

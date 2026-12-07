@@ -26,11 +26,16 @@ const salonAdminCopy: Record<Language, { appointmentHours: string; title: string
 const statusOrder: BookingStatus[] = ["pending", "confirmed", "in_progress", "completed", "cancelled"]
 const money = (amount: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(amount)
 const dispatchPinCopy = {
-  EN: { title: "Driver / Dispatch access", description: "Enter the PIN to open the operations screen.", label: "Access PIN", submit: "Unlock dispatch", invalid: "That PIN is not correct. Try again.", lock: "Lock dispatch", hint: "Access is remembered on this browser after unlocking" },
-  FR: { title: "Accès chauffeur / répartition", description: "Entrez le NIP pour ouvrir l’écran des opérations.", label: "NIP d’accès", submit: "Déverrouiller", invalid: "NIP incorrect. Réessayez.", lock: "Verrouiller", hint: "L’accès reste mémorisé dans ce navigateur après le déverrouillage" },
-  VI: { title: "Truy cập tài xế / điều phối", description: "Nhập mã PIN để mở màn hình điều hành.", label: "Mã PIN truy cập", submit: "Mở điều phối", invalid: "Mã PIN không đúng. Hãy thử lại.", lock: "Khóa điều phối", hint: "Quyền truy cập được ghi nhớ trên trình duyệt này sau khi mở khóa" },
+  EN: { title: "Driver / Dispatch access", description: "Enter the PIN to open the operations screen.", label: "Access PIN", submit: "Unlock dispatch", invalid: "That PIN is not correct. Try again.", lock: "Lock dispatch", hint: "Dispatch access expires after 8 hours" },
+  FR: { title: "Accès chauffeur / répartition", description: "Entrez le NIP pour ouvrir l’écran des opérations.", label: "NIP d’accès", submit: "Déverrouiller", invalid: "NIP incorrect. Réessayez.", lock: "Verrouiller", hint: "L’accès expire après 8 heures" },
+  VI: { title: "Truy cập tài xế / điều phối", description: "Nhập mã PIN để mở màn hình điều hành.", label: "Mã PIN truy cập", submit: "Mở điều phối", invalid: "Mã PIN không đúng. Hãy thử lại.", lock: "Khóa điều phối", hint: "Quyền truy cập hết hạn sau 8 giờ" },
 } satisfies Record<Language, Record<string, string>>
-const dispatchPinStorageKey = "youber-dispatch-unlocked"
+
+const smsDispatchCopy: Record<Language, { title: string; description: string; phone: string; save: string; test: string; saved: string; testSent: string; error: string }> = {
+  EN: { title: "Booking SMS alerts", description: "The customer receives a confirmation and this number receives each new booking.", phone: "Driver alert phone", save: "Save phone", test: "Send test SMS", saved: "Driver phone saved.", testSent: "Test text sent.", error: "Could not update SMS settings. Check the phone number and try again." },
+  FR: { title: "Alertes SMS de réservation", description: "Le client reçoit une confirmation et ce numéro reçoit chaque nouvelle réservation.", phone: "Téléphone du chauffeur", save: "Enregistrer", test: "Envoyer un SMS test", saved: "Téléphone enregistré.", testSent: "SMS test envoyé.", error: "Impossible de modifier les paramètres SMS. Vérifiez le numéro et réessayez." },
+  VI: { title: "Thông báo đặt lịch qua SMS", description: "Khách nhận xác nhận và số này nhận thông tin mỗi lịch đặt mới.", phone: "Số điện thoại tài xế", save: "Lưu số điện thoại", test: "Gửi SMS thử", saved: "Đã lưu số điện thoại tài xế.", testSent: "Đã gửi SMS thử.", error: "Không thể cập nhật cài đặt SMS. Hãy kiểm tra số điện thoại và thử lại." },
+}
 
 export function DriverDispatchView({ language, onLanguageChange, onBack, salonDropoffSettings, onSalonDropoffSettingsChange, fuelPrice, onFuelPriceChange, onFuelPriceReset }: Props) {
   const t = labels[language]
@@ -45,30 +50,75 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   const [unlocked, setUnlocked] = useState(false)
   const [pin, setPin] = useState("")
   const [pinError, setPinError] = useState(false)
+  const [driverAlertPhone, setDriverAlertPhone] = useState("")
+  const [savedDriverAlertPhone, setSavedDriverAlertPhone] = useState("")
+  const [smsBusy, setSmsBusy] = useState(false)
+  const [smsMessage, setSmsMessage] = useState("")
   const [customPromotionKind, setCustomPromotionKind] = useState<"percent" | "fixed">("percent")
   const [customPromotionValue, setCustomPromotionValue] = useState(10)
   const pinText = dispatchPinCopy[language]
-  const configuredPin = process.env.NEXT_PUBLIC_DRIVER_DISPATCH_PIN || "2026"
+  const smsText = smsDispatchCopy[language]
 
-  useEffect(() => {
-    setUnlocked(window.localStorage.getItem(dispatchPinStorageKey) === "true")
-  }, [])
-
-  const unlockDispatch = (event: FormEvent<HTMLFormElement>) => {
+  const unlockDispatch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (pin !== configuredPin) {
+    const response = await fetch("/api/dispatch-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin }),
+    }).catch(() => null)
+    if (!response?.ok) {
       setPinError(true)
       return
     }
-    window.localStorage.setItem(dispatchPinStorageKey, "true")
     setPinError(false)
     setPin("")
     setUnlocked(true)
+    const settingsResponse = await fetch("/api/driver-alert-phone", { cache: "no-store" }).catch(() => null)
+    if (settingsResponse?.ok) {
+      const settings = await settingsResponse.json().catch(() => null)
+      if (typeof settings?.phone === "string") {
+        setDriverAlertPhone(settings.phone)
+        setSavedDriverAlertPhone(settings.phone)
+      }
+    }
   }
 
   const lockDispatch = () => {
-    window.localStorage.removeItem(dispatchPinStorageKey)
+    void fetch("/api/dispatch-auth", { method: "DELETE" })
     setUnlocked(false)
+    setDriverAlertPhone("")
+    setSmsMessage("")
+  }
+
+  const saveDriverAlertPhone = async () => {
+    setSmsBusy(true)
+    setSmsMessage("")
+    const response = await fetch("/api/driver-alert-phone", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone: driverAlertPhone }),
+    }).catch(() => null)
+    const result = response?.ok ? await response.json().catch(() => null) : null
+    if (response?.ok && typeof result?.phone === "string") {
+      setDriverAlertPhone(result.phone)
+      setSavedDriverAlertPhone(result.phone)
+      setSmsMessage(smsText.saved)
+    } else {
+      setSmsMessage(smsText.error)
+    }
+    setSmsBusy(false)
+  }
+
+  const sendTestSms = async () => {
+    setSmsBusy(true)
+    setSmsMessage("")
+    const response = await fetch("/api/send-booking-sms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "test" }),
+    }).catch(() => null)
+    setSmsMessage(response?.ok ? smsText.testSent : smsText.error)
+    setSmsBusy(false)
   }
 
   useEffect(() => {
@@ -215,12 +265,20 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
       <div className="driver-top-actions">
         <div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => onLanguageChange(lang)} aria-pressed={language === lang}>{lang}</button>)}</div>
         {unlocked && <button className="role-button" onClick={lockDispatch}><LockKeyhole size={15}/>{pinText.lock}</button>}
-        <button className="role-button" onClick={onBack}><ArrowLeft size={15}/>{t.customer}</button>
+        <button className="role-button" onClick={() => { if (unlocked) lockDispatch(); onBack() }}><ArrowLeft size={15}/>{t.customer}</button>
       </div>
     </header>
     {unlocked ? <section className="dispatch-content">
       <div className="dispatch-heading"><div><span className="section-kicker">{t.vehicle}</span><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="dispatch-vehicle"><CarFront size={19}/><span>2026 Kia Carnival Hybrid</span></div></div>
       <div className="fuel-price-field"><span className="fuel-copy"><label htmlFor="dispatch-fuel-price"><strong>{t.fuelPrice}</strong></label><small>{t.fuelModel}</small></span><div className="fuel-price-tools"><div className="fuel-adjust-buttons"><button type="button" aria-label={t.fuelDown} onClick={() => onFuelPriceChange(Math.max(0, Math.round((fuelPrice - 0.05) * 100) / 100))}>−0.05</button><button type="button" aria-label={t.fuelUp} onClick={() => onFuelPriceChange(Math.min(5, Math.round((fuelPrice + 0.05) * 100) / 100))}>+0.05</button><button type="button" onClick={onFuelPriceReset}>{t.fuelReset}</button></div><span className="fuel-price-input"><input id="dispatch-fuel-price" type="number" min="0" max="5" step="0.01" value={fuelPrice.toFixed(2)} onChange={event => onFuelPriceChange(Math.min(5, Math.max(0, Number(event.target.value) || 0)))}/><span>CAD/L</span></span></div></div>
+      <section className="salon-settings-panel" aria-labelledby="sms-settings-title">
+        <div className="salon-settings-heading"><Phone size={17}/><div><h2 id="sms-settings-title">{smsText.title}</h2><p>{smsText.description}</p></div></div>
+        <div className="salon-settings-fields">
+          <label htmlFor="driver-alert-phone">{smsText.phone}<input id="driver-alert-phone" type="tel" autoComplete="tel" value={driverAlertPhone} onChange={event => setDriverAlertPhone(event.target.value)} placeholder="+1 514 555 0123"/></label>
+        </div>
+        {smsMessage && <p role="status" className={smsMessage === smsText.error ? "form-error" : "dispatch-footnote"}>{smsMessage}</p>}
+        <div className="dispatch-actions"><button type="button" className="button-primary" onClick={() => void saveDriverAlertPhone()} disabled={smsBusy || !driverAlertPhone.trim()}>{smsText.save}</button><button type="button" className="button-secondary" onClick={() => void sendTestSms()} disabled={smsBusy || !driverAlertPhone.trim() || driverAlertPhone !== savedDriverAlertPhone}>{smsText.test}</button></div>
+      </section>
       <section className="salon-settings-panel" aria-labelledby="salon-settings-title">
         <div className="salon-settings-heading"><MapPin size={17}/><div><h2 id="salon-settings-title">{salonT.title}</h2><p>{salonT.walkNote}</p></div></div>
         <div className="salon-settings-fields">

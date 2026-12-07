@@ -31,10 +31,11 @@ const dispatchPinCopy = {
   VI: { title: "Truy cập tài xế / điều phối", description: "Nhập mã PIN để mở màn hình điều hành.", label: "Mã PIN truy cập", submit: "Mở điều phối", invalid: "Mã PIN không đúng. Hãy thử lại.", lock: "Khóa điều phối", hint: "Quyền truy cập hết hạn sau 8 giờ" },
 } satisfies Record<Language, Record<string, string>>
 
-const smsDispatchCopy: Record<Language, { title: string; description: string; phone: string; save: string; test: string; saved: string; testSent: string; error: string }> = {
-  EN: { title: "Booking SMS alerts", description: "The customer receives a confirmation and this number receives each new booking.", phone: "Driver alert phone", save: "Save phone", test: "Send test SMS", saved: "Driver phone saved.", testSent: "Test text sent.", error: "Could not update SMS settings. Check the phone number and try again." },
-  FR: { title: "Alertes SMS de réservation", description: "Le client reçoit une confirmation et ce numéro reçoit chaque nouvelle réservation.", phone: "Téléphone du chauffeur", save: "Enregistrer", test: "Envoyer un SMS test", saved: "Téléphone enregistré.", testSent: "SMS test envoyé.", error: "Impossible de modifier les paramètres SMS. Vérifiez le numéro et réessayez." },
-  VI: { title: "Thông báo đặt lịch qua SMS", description: "Khách nhận xác nhận và số này nhận thông tin mỗi lịch đặt mới.", phone: "Số điện thoại tài xế", save: "Lưu số điện thoại", test: "Gửi SMS thử", saved: "Đã lưu số điện thoại tài xế.", testSent: "Đã gửi SMS thử.", error: "Không thể cập nhật cài đặt SMS. Hãy kiểm tra số điện thoại và thử lại." },
+  const smsDispatchCopy: Record<Language, { title: string; description: string; phone: string; save: string; test: string; saved: string; savedFallback: string; testSent: string; error: string }> = {
+  EN: { title: "Booking SMS alerts", description: "The customer receives a confirmation and this number receives each new booking.", phone: "Driver alert phone", save: "Save phone", test: "Send test SMS", saved: "Driver phone saved.", savedFallback: "Phone saved temporarily in server memory; Neon is unavailable.", testSent: "Test text sent.", error: "Could not update SMS settings. Check the phone number and try again." },
+  FR: { title: "Alertes SMS de réservation", description: "Le client reçoit une confirmation et ce numéro reçoit chaque nouvelle réservation.", phone: "Téléphone du chauffeur", save: "Enregistrer", test: "Envoyer un SMS test", saved: "Téléphone enregistré.", savedFallback: "Numéro enregistré temporairement en mémoire serveur; Neon est indisponible.", testSent: "SMS test envoyé.", error: "Impossible de modifier les paramètres SMS. Vérifiez le numéro et réessayez." },
+  VI: { title: "Thông báo đặt lịch qua SMS", description: "Khách nhận xác nhận và số này nhận thông tin mỗi lịch đặt mới.", phone: "Số điện thoại tài xế", save: "Lưu số điện thoại", test: "Gửi SMS thử", saved: "Đã lưu số điện thoại tài xế.", savedFallback: "Đã lưu tạm số trong bộ nhớ máy chủ; Neon hiện không khả dụng.", testSent: "Đã gửi SMS thử.", error: "Không thể cập nhật cài đặt SMS. Hãy kiểm tra số điện thoại và thử lại." },
+
 }
 
 export function DriverDispatchView({ language, onLanguageChange, onBack, salonDropoffSettings, onSalonDropoffSettingsChange, fuelPrice, onFuelPriceChange, onFuelPriceReset }: Props) {
@@ -98,13 +99,13 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ phone: driverAlertPhone }),
     }).catch(() => null)
-    const result = response?.ok ? await response.json().catch(() => null) : null
+    const result = await response?.json().catch(() => null)
     if (response?.ok && typeof result?.phone === "string") {
       setDriverAlertPhone(result.phone)
       setSavedDriverAlertPhone(result.phone)
-      setSmsMessage(smsText.saved)
+      setSmsMessage(result.fallback ? smsText.savedFallback : smsText.saved)
     } else {
-      setSmsMessage(smsText.error)
+      setSmsMessage(typeof result?.error === "string" ? result.error : smsText.error)
     }
     setSmsBusy(false)
   }
@@ -117,7 +118,8 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: "test" }),
     }).catch(() => null)
-    setSmsMessage(response?.ok ? smsText.testSent : smsText.error)
+    const result = await response?.json().catch(() => null)
+    setSmsMessage(response?.ok ? smsText.testSent : typeof result?.error === "string" ? result.error : smsText.error)
     setSmsBusy(false)
   }
 
@@ -276,7 +278,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
         <div className="salon-settings-fields">
           <label htmlFor="driver-alert-phone">{smsText.phone}<input id="driver-alert-phone" type="tel" autoComplete="tel" value={driverAlertPhone} onChange={event => setDriverAlertPhone(event.target.value)} placeholder="+1 514 555 0123"/></label>
         </div>
-        {smsMessage && <p role="status" className={smsMessage === smsText.error ? "form-error" : "dispatch-footnote"}>{smsMessage}</p>}
+        {smsMessage && <p role="status" className={[smsText.saved, smsText.savedFallback, smsText.testSent].includes(smsMessage) ? "dispatch-footnote" : "form-error"}>{smsMessage}</p>}
         <div className="dispatch-actions"><button type="button" className="button-primary" onClick={() => void saveDriverAlertPhone()} disabled={smsBusy || !driverAlertPhone.trim()}>{smsText.save}</button><button type="button" className="button-secondary" onClick={() => void sendTestSms()} disabled={smsBusy || !driverAlertPhone.trim() || driverAlertPhone !== savedDriverAlertPhone}>{smsText.test}</button></div>
       </section>
       <section className="salon-settings-panel" aria-labelledby="salon-settings-title">

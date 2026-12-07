@@ -1,4 +1,13 @@
+import { normalizePhoneNumber } from "@/lib/sms-phone"
+
 type TwilioMessage = { to: string; body: string }
+
+export class TwilioSmsError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "TwilioSmsError"
+  }
+}
 
 export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<void> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID
@@ -6,8 +15,10 @@ export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<void> 
   const from = process.env.TWILIO_PHONE_NUMBER
   if (!accountSid || !authToken || !from) throw new Error("SMS service is not configured")
   if (!/^AC[a-f\d]{32}$/i.test(accountSid)) throw new Error("SMS service is not configured")
+  const normalizedTo = normalizePhoneNumber(to)
+  if (!normalizedTo) throw new Error("Enter a valid US or Canadian phone number.")
 
-  const form = new URLSearchParams({ To: to, From: from, Body: body })
+  const form = new URLSearchParams({ To: normalizedTo, From: from, Body: body })
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`, {
     method: "POST",
     headers: {
@@ -18,5 +29,12 @@ export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<void> 
     signal: AbortSignal.timeout(10_000),
     cache: "no-store",
   })
-  if (!response.ok) throw new Error("SMS service rejected the message")
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { message?: unknown; code?: unknown } | null
+    const message = typeof payload?.message === "string" && payload.message.trim()
+      ? payload.message.trim().slice(0, 300)
+      : `Twilio returned HTTP ${response.status}.`
+    const code = typeof payload?.code === "number" ? ` (Twilio ${payload.code})` : ""
+    throw new TwilioSmsError(`${message}${code}`)
+  }
 }

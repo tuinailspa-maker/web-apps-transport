@@ -25,7 +25,7 @@ const COPY = {
 
 const progressKey = (id: string) => `youber-trip-progress-v2:${id}`
 const routeKey = (id: string) => `youber-trip-route-v1:${id}`
-const DEFAULT_ROUTE_ADDRESS = "1570 Rue Saint-Timothée, Montréal, QC H2L 3N9"
+const DEFAULT_ROUTE_ADDRESS = "1472 Rue Saint-Timothée, Montréal, QC H2L 3N9"
 const GENERIC_ADDRESS = /^(me|my location|current location|your location|my address|current position)$/i
 
 export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFinish, onReschedule, onCancel, onTransfer }: Props) {
@@ -39,7 +39,6 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
   const [nextTime, setNextTime] = useState(booking.time)
   const [updated, setUpdated] = useState(false)
   const [transferredTo, setTransferredTo] = useState("")
-  const [tripOrigin, setTripOrigin] = useState(DEFAULT_ROUTE_ADDRESS)
   const [selectedBookingId, setSelectedBookingId] = useState(booking.id)
   const selectedBooking = tripBookings.find(item => item.id === selectedBookingId) ?? booking
   const defaults = useMemo<Stop[]>(() => tripBookings.flatMap(item => {
@@ -47,22 +46,13 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
     const pickupLabel = item.service === "shop" ? (language === "VI" ? "Cửa hàng / điểm mua" : language === "FR" ? "Magasin / achats" : "Store / shopping") : t.arrivePickup
     const rawPickup = item.pickup.trim()
     const rawDropoff = item.dropoff.trim()
-    const pickup = !rawPickup || GENERIC_ADDRESS.test(rawPickup) ? tripOrigin : rawPickup
+    const pickup = !rawPickup || GENERIC_ADDRESS.test(rawPickup) ? DEFAULT_ROUTE_ADDRESS : rawPickup
     const dropoff = !rawDropoff || GENERIC_ADDRESS.test(rawDropoff) ? DEFAULT_ROUTE_ADDRESS : rawDropoff
     return [
       { id: `${item.id}:pickup`, label: `${customer}${pickupLabel}`, address: pickup, service: item.service, kind: "pickup" as const },
       { id: `${item.id}:dropoff`, label: `${customer}${t.arriveDelivery}`, address: dropoff, service: item.service, kind: "dropoff" as const },
     ]
-  }), [language, t.arriveDelivery, t.arrivePickup, tripBookings, tripOrigin])
-
-  useEffect(() => {
-    if (!navigator.geolocation) return
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => setTripOrigin(`${coords.latitude},${coords.longitude}`),
-      () => setTripOrigin(DEFAULT_ROUTE_ADDRESS),
-      { enableHighAccuracy: false, timeout: 2500, maximumAge: 120_000 },
-    )
-  }, [])
+  }), [language, t.arriveDelivery, t.arrivePickup, tripBookings])
 
   useEffect(() => {
     const savedStep = Number(window.localStorage.getItem(progressKey(routeId)))
@@ -97,20 +87,19 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
     persistStops(next)
   }
   const mapsLinks = stops.map((stop, index) => {
-    const origin = index === 0 ? "" : stops[index - 1].address
-    const params = new URLSearchParams({ api: "1", destination: stop.address, travelmode: "driving" })
-    if (origin) params.set("origin", origin)
+    const origin = index === 0 ? DEFAULT_ROUTE_ADDRESS : stops[index - 1].address
+    const params = new URLSearchParams({ api: "1", origin, destination: stop.address, travelmode: "driving" })
     return `https://www.google.com/maps/dir/?${params.toString()}`
   })
   const nextUrl = mapsLinks[step]
-  const fullRouteUrl = (() => {
-    if (stops.length <= step) return ""
-    const params = new URLSearchParams({ api: "1", destination: stops[stops.length - 1].address, travelmode: "driving" })
-    if (step > 0) params.set("origin", stops[step - 1].address)
-    const waypoints = stops.slice(step, -1).map(stop => stop.address)
-    if (waypoints.length) params.set("waypoints", `optimize:true|${waypoints.join("|")}`)
-    return `https://www.google.com/maps/dir/?${params.toString()}`
-  })()
+  const fullRouteUrl = stops.length
+    ? (() => {
+        const params = new URLSearchParams({ api: "1", origin: DEFAULT_ROUTE_ADDRESS, destination: stops[stops.length - 1].address, travelmode: "driving" })
+        const waypoints = stops.slice(0, -1).map(stop => stop.address)
+        if (waypoints.length) params.set("waypoints", waypoints.join("|"))
+        return `https://www.google.com/maps/dir/?${params.toString()}`
+      })()
+    : ""
   const advance = () => {
     const next = Math.min(stops.length, step + 1)
     setStep(next)

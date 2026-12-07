@@ -728,8 +728,16 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-route-stop-copy { display: grid; min-width: 0; gap: 3px; }
 .dispatch-route-stop-copy strong { color: #52666b; font-size: 10px; }
 .dispatch-route-stop-copy > span { overflow-wrap: anywhere; color: #172b34; font-size: 11px; line-height: 1.45; }
-.dispatch-route-stop-copy small { color: #77858a; font-size: 10px; }
-@media (max-width: 560px) {
+  .dispatch-route-stop-copy small { color: #77858a; font-size: 10px; }
+  .dispatch-route-leg { display: block; padding-top: 5px; color: #52666b; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .dispatch-route-leg strong { color: #172b34; font-size: 12px; }
+  .dispatch-route-stop-copy .calendar-route-link { justify-self: start; margin-top: 5px; font-size: 12px; }
+  .dispatch-route-reorder { display: flex; flex: none; gap: 4px; }
+  .dispatch-route-reorder button { display: grid; place-items: center; width: 30px; height: 30px; color: #006d5d; background: #ffffff; border: 1px solid #b4dfd6; border-radius: 6px; }
+  .dispatch-route-reorder button:disabled { opacity: .4; cursor: not-allowed; }
+  .dispatch-route-optimizer > .button-primary { justify-self: start; }
+  .dispatch-route-optimizer > .calendar-move-success { margin: 0; }
+  @media (max-width: 560px) {
   .dispatch-route-map-wrap { height: 280px; }
   .dispatch-route-heading, .dispatch-route-list-head { align-items: flex-start; flex-direction: column; }
   .dispatch-route-metrics { gap: 8px; }

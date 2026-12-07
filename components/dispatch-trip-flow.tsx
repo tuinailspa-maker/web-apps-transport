@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Check, MapPin, Navigation, RefreshCw, ShieldAlert }
 import type { StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
-type Stop = { id: string; label: string; address: string }
+type Stop = { id: string; label: string; address: string; service: StoredBooking["service"]; kind: "pickup" | "dropoff" }
 type Props = {
   booking: StoredBooking
   bookings: StoredBooking[]
@@ -25,6 +25,8 @@ const COPY = {
 
 const progressKey = (id: string) => `youber-trip-progress-v2:${id}`
 const routeKey = (id: string) => `youber-trip-route-v1:${id}`
+const DEFAULT_ROUTE_ADDRESS = "1570 Rue Saint-Timothée, Montréal, QC H2L 3N9"
+const GENERIC_ADDRESS = /^(me|my location|current location|your location|my address|current position)$/i
 
 export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFinish, onReschedule, onCancel, onTransfer }: Props) {
   const t = COPY[language]
@@ -37,16 +39,30 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
   const [nextTime, setNextTime] = useState(booking.time)
   const [updated, setUpdated] = useState(false)
   const [transferredTo, setTransferredTo] = useState("")
+  const [tripOrigin, setTripOrigin] = useState(DEFAULT_ROUTE_ADDRESS)
   const [selectedBookingId, setSelectedBookingId] = useState(booking.id)
   const selectedBooking = tripBookings.find(item => item.id === selectedBookingId) ?? booking
   const defaults = useMemo<Stop[]>(() => tripBookings.flatMap(item => {
     const customer = item.customerName.trim() ? `${item.customerName}: ` : ""
     const pickupLabel = item.service === "shop" ? (language === "VI" ? "Cửa hàng / điểm mua" : language === "FR" ? "Magasin / achats" : "Store / shopping") : t.arrivePickup
+    const rawPickup = item.pickup.trim()
+    const rawDropoff = item.dropoff.trim()
+    const pickup = !rawPickup || GENERIC_ADDRESS.test(rawPickup) ? tripOrigin : rawPickup
+    const dropoff = !rawDropoff || GENERIC_ADDRESS.test(rawDropoff) ? DEFAULT_ROUTE_ADDRESS : rawDropoff
     return [
-      { id: `${item.id}:pickup`, label: `${customer}${pickupLabel}`, address: item.pickup.trim() },
-      { id: `${item.id}:dropoff`, label: `${customer}${t.arriveDelivery}`, address: item.dropoff.trim() },
-    ].filter(stop => stop.address)
-  }), [language, t.arriveDelivery, t.arrivePickup, tripBookings])
+      { id: `${item.id}:pickup`, label: `${customer}${pickupLabel}`, address: pickup, service: item.service, kind: "pickup" as const },
+      { id: `${item.id}:dropoff`, label: `${customer}${t.arriveDelivery}`, address: dropoff, service: item.service, kind: "dropoff" as const },
+    ]
+  }), [language, t.arriveDelivery, t.arrivePickup, tripBookings, tripOrigin])
+
+  useEffect(() => {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => setTripOrigin(`${coords.latitude},${coords.longitude}`),
+      () => setTripOrigin(DEFAULT_ROUTE_ADDRESS),
+      { enableHighAccuracy: false, timeout: 2500, maximumAge: 120_000 },
+    )
+  }, [])
 
   useEffect(() => {
     const savedStep = Number(window.localStorage.getItem(progressKey(routeId)))
@@ -100,6 +116,14 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
     setStep(next)
     window.localStorage.setItem(progressKey(routeId), String(next))
   }
+  const currentStop = stops[step]
+  const actionLabel = !currentStop ? t.finish : currentStop.service === "shop"
+    ? currentStop.kind === "pickup"
+      ? language === "VI" ? `Đến chợ mua đồ (Điểm ${step + 1})` : language === "FR" ? `Aller au magasin (arrêt ${step + 1})` : `Go to the store (stop ${step + 1})`
+      : language === "VI" ? "Mua đồ xong → Xuất phát giao khách" : language === "FR" ? "Achats terminés → partir livrer" : "Shopping done → depart for delivery"
+    : currentStop.kind === "pickup"
+      ? language === "VI" ? `Đến đón khách điểm ${step + 1}` : language === "FR" ? `Arriver au ramassage ${step + 1}` : `Arrive to pick up customer ${step + 1}`
+      : language === "VI" ? `Đã đón khách điểm ${step + 1} / Trả khách` : language === "FR" ? `Passager pris en charge ${step + 1} / déposer` : `Passenger picked up ${step + 1} / drop off`
 
   return <section className="dispatch-trip-flow" aria-label={t.title}>
     <div className="dispatch-trip-flow-heading"><div><MapPin size={16}/><strong>{t.title}</strong></div><span>{step >= stops.length ? t.completed : `${step + 1} / ${stops.length}`}</span></div>
@@ -107,7 +131,7 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
     <ol className="dispatch-trip-steps">
       {stops.map((stop, index) => <li key={stop.id} className={step > index ? "is-done" : step === index ? "is-current" : ""}><span>{step > index ? <Check size={13}/> : index + 1}</span><span className="dispatch-trip-stop-copy"><strong>{stop.label}</strong><small>{stop.address}</small></span></li>)}
     </ol>
-    {step < stops.length ? <button type="button" className="button-secondary" onClick={advance}>{t.done}</button> : <button type="button" className="button-primary" onClick={onFinish}>{t.finish}</button>}
+    {step < stops.length ? <button type="button" className="button-secondary" onClick={advance}>{actionLabel}</button> : <button type="button" className="button-primary" onClick={onFinish}>{actionLabel}</button>}
     <button type="button" className="dispatch-reroute-trigger" aria-expanded={quickOpen} onClick={() => setQuickOpen(value => !value)}><ShieldAlert size={15}/>{t.traffic}</button>
     {quickOpen && <section className="dispatch-reroute-panel" aria-label={t.quickTitle}>
       <h3>{t.quickTitle}</h3>

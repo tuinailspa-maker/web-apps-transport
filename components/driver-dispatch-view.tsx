@@ -47,6 +47,12 @@ const dispatchPinCopy = {
 
 }
 
+const rescheduleCopy: Record<Language, { edit: string; date: string; time: string; save: string; saving: string; cancel: string; saved: string; savedSmsFailed: string; error: string }> = {
+  EN: { edit: "Edit / Reschedule", date: "New date", time: "New time", save: "Save & Notify SMS", saving: "Saving…", cancel: "Cancel", saved: "Schedule updated and SMS notification sent.", savedSmsFailed: "Schedule updated, but the SMS could not be sent. Please retry.", error: "Could not update this appointment. Please try again." },
+  FR: { edit: "Modifier / Reporter", date: "Nouvelle date", time: "Nouvelle heure", save: "Enregistrer et aviser par SMS", saving: "Enregistrement…", cancel: "Annuler", saved: "Horaire modifié et notification SMS envoyée.", savedSmsFailed: "Horaire modifié, mais le SMS n’a pas pu être envoyé. Réessayez.", error: "Impossible de modifier ce rendez-vous. Réessayez." },
+  VI: { edit: "Sửa / Dời lịch", date: "Ngày mới", time: "Giờ mới", save: "Lưu & Gửi SMS thông báo", saving: "Đang lưu…", cancel: "Hủy", saved: "Đã cập nhật lịch và gửi SMS thông báo.", savedSmsFailed: "Đã cập nhật lịch nhưng chưa gửi được SMS. Vui lòng thử lại.", error: "Không thể cập nhật lịch hẹn. Vui lòng thử lại." },
+}
+
 export function DriverDispatchView({ language, onLanguageChange, onBack, salonDropoffSettings, onSalonDropoffSettingsChange, fuelPrice, onFuelPriceChange, onFuelPriceReset }: Props) {
   const t = labels[language]
   const salonT = salonAdminCopy[language]
@@ -66,9 +72,14 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   const [smsBusy, setSmsBusy] = useState(false)
   const [smsMessage, setSmsMessage] = useState("")
   const [testSmsResult, setTestSmsResult] = useState<{ ok: boolean; text: string } | null>(null)
+  const [rescheduleBookingId, setRescheduleBookingId] = useState<string | null>(null)
+  const [rescheduleDate, setRescheduleDate] = useState("")
+  const [rescheduleTime, setRescheduleTime] = useState("")
+  const [rescheduleBusyId, setRescheduleBusyId] = useState<string | null>(null)
+  const [rescheduleFeedback, setRescheduleFeedback] = useState<{ bookingId: string; text: string; ok: boolean } | null>(null)
   const [customPromotionKind, setCustomPromotionKind] = useState<"percent" | "fixed">("percent")
   const [customPromotionValue, setCustomPromotionValue] = useState(10)
-  const { data: sharedBookings } = useSWR(unlocked ? "/api/booking-tracking?dispatch=1" : null, fetchDispatchBookings, { refreshInterval: 10_000, revalidateOnFocus: true })
+  const { data: sharedBookings, mutate: refreshBookings } = useSWR(unlocked ? "/api/booking-tracking?dispatch=1" : null, fetchDispatchBookings, { refreshInterval: 10_000, revalidateOnFocus: true })
   const pinText = dispatchPinCopy[language]
   const smsText = smsDispatchCopy[language]
 
@@ -141,6 +152,34 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
       setTestSmsResult({ ok: false, text })
     }
     setSmsBusy(false)
+  }
+
+  const openReschedule = (booking: StoredBooking) => {
+    setRescheduleBookingId(booking.id)
+    setRescheduleDate(booking.date)
+    setRescheduleTime(booking.time)
+    setRescheduleFeedback(null)
+  }
+
+  const saveReschedule = async (booking: StoredBooking) => {
+    setRescheduleBusyId(booking.id)
+    setRescheduleFeedback(null)
+    const response = await fetch("/api/reschedule-booking", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookingId: booking.id, date: rescheduleDate, time: rescheduleTime }),
+    }).catch(() => null)
+    const result = await response?.json().catch(() => null)
+    if (result?.saved === true) {
+      setBookings(current => current.map(item => item.id === booking.id ? { ...item, date: rescheduleDate, time: rescheduleTime } : item))
+      void refreshBookings()
+      const smsSent = result.smsSent === true
+      setRescheduleFeedback({ bookingId: booking.id, text: smsSent ? rescheduleCopy[language].saved : rescheduleCopy[language].savedSmsFailed, ok: smsSent })
+      if (smsSent) setRescheduleBookingId(null)
+    } else {
+      setRescheduleFeedback({ bookingId: booking.id, text: typeof result?.error === "string" ? result.error : rescheduleCopy[language].error, ok: false })
+    }
+    setRescheduleBusyId(null)
   }
 
   useEffect(() => {
@@ -358,7 +397,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
           return <article className="dispatch-card" key={booking.id}>
           <div className="dispatch-card-head"><div><span className={`dispatch-status dispatch-status-${booking.status}`}>{statusLabel(booking.status)}</span><span className="dispatch-id">{booking.id.slice(0, 8).toUpperCase()}</span></div><strong>{booking.routeType === "intercity" ? t.routeIntercity : t.routeLocal}</strong></div>
           <div className="dispatch-route"><div className="dispatch-route-line"><span/><i/><span/></div><div><div><small>{booking.service === "shop" ? t.storeLocation : t.pickup}</small><strong>{booking.pickup || "—"}</strong></div><div><small>{booking.service === "shop" ? t.deliveryAddress : t.dropoff}</small><strong>{booking.dropoff || "—"}</strong></div></div></div>
-          <div className="dispatch-info-grid"><div><span>{t.customerLabel}</span><strong>{booking.customerName || "—"}</strong><a href={`tel:${booking.customerPhone}`}><Phone size={13}/>{booking.customerPhone || "—"}</a></div><div><span>{t.date}</span><strong>{booking.date} · {booking.time}</strong><small><MapPin size={13}/>{booking.routeType === "intercity" ? t.intercity : t.local}</small></div><div><span>{t.service}</span><strong>{booking.requestType || (booking.service === "shop" ? "Personal shopper" : "Cargo")}</strong><small><CarFront size={13}/>{t.vehicleModel}</small></div><div><span>{t.guarantee}</span><strong className="dispatch-payment"><ShieldCheck size={14}/>{booking.guarantee === "salon_cash" ? salonT.receiptTitle : booking.holdStatus === "authorized" ? t.hold : booking.holdStatus === "deposit_selected" ? t.deposit : booking.holdStatus === "release_pending" ? t.releasePending : booking.holdStatus === "released" ? t.holdReleased : booking.holdStatus === "captured" ? t.holdCaptured : booking.holdStatus === "test_skipped" ? t.holdUnconfigured : t.cash}</strong>{booking.holdAmount > 0 && <small>{money(booking.holdAmount)} · {booking.guarantee === "salon_cash" ? "Cash" : booking.paymentIntentId ? "Stripe" : "Interac"}</small>}</div></div>
+          <div className="dispatch-info-grid"><div><span>{t.customerLabel}</span><strong>{booking.customerName || "—"}</strong><a href={`tel:${booking.customerPhone}`}><Phone size={13}/>{booking.customerPhone || "—"}</a></div><div className="dispatch-schedule-field"><span>{t.date}</span><strong>{booking.date} · {booking.time}</strong><small><MapPin size={13}/>{booking.routeType === "intercity" ? t.intercity : t.local}</small>{booking.status !== "completed" && booking.status !== "cancelled" && (rescheduleBookingId === booking.id ? <div className="dispatch-reschedule-editor"><label>{rescheduleCopy[language].date}<input type="date" value={rescheduleDate} onChange={event => setRescheduleDate(event.target.value)} required/></label><label>{rescheduleCopy[language].time}<input type="time" value={rescheduleTime} onChange={event => setRescheduleTime(event.target.value)} required/></label><div className="dispatch-reschedule-actions"><button type="button" className="button-primary" disabled={rescheduleBusyId === booking.id || !rescheduleDate || !rescheduleTime} onClick={() => void saveReschedule(booking)}>{rescheduleBusyId === booking.id ? rescheduleCopy[language].saving : rescheduleCopy[language].save}</button><button type="button" className="button-secondary" disabled={rescheduleBusyId === booking.id} onClick={() => setRescheduleBookingId(null)}>{rescheduleCopy[language].cancel}</button></div></div> : <button type="button" className="dispatch-reschedule-trigger" onClick={() => openReschedule(booking)}>{rescheduleCopy[language].edit}</button>)}{rescheduleFeedback?.bookingId === booking.id && <small role={rescheduleFeedback.ok ? "status" : "alert"} className={rescheduleFeedback.ok ? "dispatch-reschedule-success" : "dispatch-reschedule-error"}>{rescheduleFeedback.text}</small>}</div><div><span>{t.service}</span><strong>{booking.requestType || (booking.service === "shop" ? "Personal shopper" : "Cargo")}</strong><small><CarFront size={13}/>{t.vehicleModel}</small></div><div><span>{t.guarantee}</span><strong className="dispatch-payment"><ShieldCheck size={14}/>{booking.guarantee === "salon_cash" ? salonT.receiptTitle : booking.holdStatus === "authorized" ? t.hold : booking.holdStatus === "deposit_selected" ? t.deposit : booking.holdStatus === "release_pending" ? t.releasePending : booking.holdStatus === "released" ? t.holdReleased : booking.holdStatus === "captured" ? t.holdCaptured : booking.holdStatus === "test_skipped" ? t.holdUnconfigured : t.cash}</strong>{booking.holdAmount > 0 && <small>{money(booking.holdAmount)} · {booking.guarantee === "salon_cash" ? "Cash" : booking.paymentIntentId ? "Stripe" : "Interac"}</small>}</div></div>
           {booking.guarantee === "salon_cash" && <section className="salon-dispatch-receipt" aria-label={salonT.receiptTitle}>
             <div className="salon-settings-heading"><MapPin size={16}/><div><strong>{salonT.receiptTitle}</strong><p>{salonDropoffSettings.address} · {salonT.walkNote}</p></div></div>
             <div className="salon-dispatch-amounts">

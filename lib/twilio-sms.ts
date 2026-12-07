@@ -9,7 +9,7 @@ export class TwilioSmsError extends Error {
   }
 }
 
-export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<void> {
+export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<string> {
   const accountSid = process.env.TWILIO_ACCOUNT_SID
   const authToken = process.env.TWILIO_AUTH_TOKEN
   const from = process.env.TWILIO_PHONE_NUMBER
@@ -37,4 +37,10 @@ export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<void> 
     const code = typeof payload?.code === "number" ? ` (Twilio ${payload.code})` : ""
     throw new TwilioSmsError(`${message}${code}`, typeof payload?.code === "number" ? payload.code : null)
   }
+
+  const payload = await response.json().catch(() => null) as { sid?: unknown } | null
+  if (typeof payload?.sid !== "string" || !payload.sid.trim()) {
+    throw new Error("Twilio accepted the SMS but did not return a Message SID.")
+  }
+  return payload.sid
 }

@@ -602,6 +602,9 @@ main { max-width: none; margin: 0; padding: 0; }
 .dispatch-release-note svg { flex: none; margin-top: 1px; }
 .dispatch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .dispatch-actions .button-primary { min-height: 39px; font-size: 11px; }
+.dispatch-test-sms { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.dispatch-test-sms-result { margin: 0; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
+.dispatch-test-sms .dispatch-footnote, .dispatch-test-sms .form-error { margin: 0; }
 .dispatch-completed { display: inline-flex; align-items: center; gap: 6px; color: #007e6b; font-size: 11px; font-weight: 700; }
 .dispatch-footnote { display: flex; align-items: center; gap: 7px; margin: 16px 0 0; color: #77858a; font-size: 10px; }
 .appointment-calendar { display: grid; gap: 14px; margin: 20px 0 24px; padding: 20px; background: #ffffff; border: 1px solid #77858a; border-radius: 14px; }

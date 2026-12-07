@@ -9,7 +9,7 @@ export const runtime = "nodejs"
 
 const statuses = ["pending", "confirmed", "in_progress", "completed", "cancelled"] as const
 const writableFields = new Set([
-  "status", "dispatchStatus", "service", "requestType", "pickup", "dropoff", "date", "time", "routeType", "shoppingList", "customerNote", "driverNote", "budget", "subtotal", "gst", "qst", "tipRate", "tipAmount", "cashDue", "finalDeliveryBill", "actualItemTotal", "upfrontItemBudgetReceived", "upfrontItemBudgetConfirmed", "salonDepositReceived", "salonDepositConfirmed", "salonReceiptIssued", "salonReceiptIssuedAt", "holdStatus", "assignedDriver", "assistantSupport",
+  "status", "dispatchStatus", "service", "requestType", "pickup", "dropoff", "date", "time", "routeType", "shoppingList", "customerNote", "driverNote", "budget", "subtotal", "gst", "qst", "tipRate", "tipAmount", "cashDue", "finalDeliveryBill", "actualItemTotal", "upfrontItemBudgetReceived", "upfrontItemBudgetConfirmed", "salonDepositReceived", "salonDepositConfirmed", "salonReceiptIssued", "salonReceiptIssuedAt", "holdStatus", "assignedDriver", "assistantSupport", "routeTripId",
 ])
 
 function bookingKey(value: string | null) {
@@ -45,6 +45,9 @@ function validDispatchUpdates(value: unknown): Record<string, unknown> | null {
       updates[key] = field
     } else if (key === "holdStatus") {
       if (!new Set(["none", "authorized", "deposit_selected", "release_pending", "released", "captured", "test_skipped"]).has(String(field))) return null
+      updates[key] = field
+    } else if (key === "routeTripId") {
+      if (typeof field !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(field)) return null
       updates[key] = field
     } else if (field === null || typeof field === "string") {
       if (typeof field === "string" && field.length > 2_000) return null

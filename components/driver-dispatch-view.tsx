@@ -163,13 +163,13 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
     setRescheduleFeedback(null)
   }
 
-  const saveReschedule = async (booking: StoredBooking) => {
-    setRescheduleBusyId(booking.id)
+  const saveReschedule = async (booking: StoredBooking, nextDate = rescheduleDate, nextTime = rescheduleTime) => {
+  setRescheduleBusyId(booking.id)
     setRescheduleFeedback(null)
     const response = await fetch("/api/reschedule-booking", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bookingId: booking.id, date: rescheduleDate, time: rescheduleTime }),
+      body: JSON.stringify({ bookingId: booking.id, date: nextDate, time: nextTime }),
     }).catch(() => null)
     const result = await response?.json().catch(() => null)
     if (result?.saved === true) {
@@ -207,8 +207,11 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
     if (!eligible.length) return
     setActionError(null)
     let nextBookings = bookings
+    const routeTripId = eligible[0].id
+    const routeStopIds = eligible.flatMap(booking => [booking.pickup.trim() ? `${booking.id}:pickup` : null, booking.dropoff.trim() ? `${booking.id}:dropoff` : null].filter((id): id is string => Boolean(id)))
+    window.localStorage.setItem(`youber-trip-route-v1:${routeTripId}`, JSON.stringify(routeStopIds))
     for (const booking of eligible) {
-      nextBookings = updateBooking(booking.id, { status: "in_progress", dispatchStatus: "in_progress" })
+      nextBookings = updateBooking(booking.id, { status: "in_progress", dispatchStatus: "in_progress", routeTripId })
     }
     setBookings(nextBookings)
     setRouteStartRequest(previous => ({ date: eligible[0].date, bookingIds: eligible.map(booking => booking.id), token: (previous?.token ?? 0) + 1 }))
@@ -325,12 +328,26 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
       }
 
       setBookings(updateBooking(booking.id, { status: finalStatus, dispatchStatus: finalStatus === "completed" ? "completed" : booking.dispatchStatus, holdStatus, driverNote }))
+      return true
     } catch {
       setActionError(t.actionFailed)
       setActionErrorBookingId(booking.id)
+      return false
     } finally {
       setBusyBookingId(null)
     }
+  }
+
+  const cancelTripOrder = async (booking: StoredBooking) => {
+    const cancelled = await handleHoldAction(booking, "release", "cancelled")
+    if (!cancelled) return
+    const routeTripId = booking.routeTripId ?? booking.id
+    const remaining = bookings.filter(item => item.status === "in_progress" && item.id !== booking.id && (item.routeTripId ?? item.id) === routeTripId)
+    if (!remaining.length) return
+    const nextRouteTripId = remaining[0].id
+    let nextBookings = bookings
+    for (const item of remaining) nextBookings = updateBooking(item.id, { routeTripId: nextRouteTripId })
+    setBookings(nextBookings)
   }
 
   return <section className="driver-shell" aria-label={t.title}>
@@ -444,7 +461,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
             {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}
             <ItemAdvanceReceipt booking={booking} language={language} actualItemTotal={hasActualItemTotal ? actualItemTotal : undefined} serviceTotal={serviceTotal} itemVariance={itemVariance} finalDeliveryBill={finalDeliveryBill} cashDueAfterSalonDeposit={cashDueAfterSalonDeposit} />
           </section> : <>{renderCompletionTip(booking)}<div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div>{booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{money(booking.promoDiscount)}</strong></div> : null}<div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div></>}
-          {booking.status === "in_progress" && <DispatchTripFlow booking={booking} language={language} onFinish={() => setBillReviewBookingId(booking.id)}/>}
+          {booking.status === "in_progress" && (booking.routeTripId ?? booking.id) === booking.id && <DispatchTripFlow booking={booking} bookings={bookings} language={language} otherTrips={bookings.filter(item => item.status === "in_progress" && item.id !== booking.id && item.date === booking.date && (item.routeTripId ?? item.id) !== (booking.routeTripId ?? booking.id))} onFinish={() => setBillReviewBookingId(booking.id)} onReschedule={(bookingId, date, time) => { const target = bookings.find(item => item.id === bookingId); if (target) void saveReschedule(target, date, time) }} onCancel={bookingId => { const target = bookings.find(item => item.id === bookingId); if (target) void cancelTripOrder(target) }} onTransfer={(bookingId, trip) => setBookings(updateBooking(bookingId, { routeTripId: trip.routeTripId ?? trip.id, assignedDriver: trip.assignedDriver ?? null }))}/>}
           {billReviewBookingId === booking.id && booking.status === "in_progress" && <section className="dispatch-bill-review" aria-labelledby={`bill-review-${booking.id}`}><div className="dispatch-trip-flow-heading"><div><WalletCards size={16}/><strong id={`bill-review-${booking.id}`}>{language === "FR" ? "Facture et pourboire" : language === "VI" ? "Hóa đơn & tiền boa" : "Bill & tip"}</strong></div><button type="button" className="dispatch-reschedule-trigger" onClick={() => setBillReviewBookingId(null)}>{rescheduleCopy[language].cancel}</button></div>{booking.service === "shop" && <label className="bill-actual-total">{settlement.actualItemTotal}<input type="number" min="0" step="0.01" inputMode="decimal" value={booking.actualItemTotal ?? ""} onChange={event => updateShopperSettlement(booking, { actualItemTotal: Math.max(0, Number(event.target.value) || 0) })}/></label>}<div className="settlement-summary"><div><span>{settlement.serviceAfterTax}</span><strong>{money(serviceTotal)}</strong></div><div><span>{t.gst} (5%)</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst} (9.975%)</span><strong>{money(booking.qst)}</strong></div>{booking.service === "shop" && <div><span>{settlement.itemVariance}</span><strong>{money(itemVariance)}</strong></div>}<div className="settlement-final"><span>{settlement.finalBill}</span><strong>{money(booking.service === "shop" ? finalDeliveryBill : serviceTotal)}</strong></div></div>{booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="alert">{settlement.actualRequired}</p>}<p className="dispatch-payment-method">{language === "FR" ? "Mode de paiement" : language === "VI" ? "Phương thức thanh toán" : "Payment method"}: {canCapture ? "Card" : language === "FR" ? "Comptant" : language === "VI" ? "Tiền mặt" : "Cash"}</p><div className="dispatch-actions">{canCapture ? <><button className="button-secondary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal)} onClick={() => void handleHoldAction(booking, "release", "completed")}>{settlement.completeAndRelease}</button><button className="button-primary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal) || captureExceedsHold || finalDeliveryBill < 0.5} onClick={() => void handleHoldAction(booking, "capture", "completed", Math.round((booking.service === "shop" ? finalDeliveryBill : serviceTotal) * 100))}>{settlement.completeAndCapture}</button></> : <button className="button-primary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal)} onClick={() => void handleHoldAction(booking, "release", "completed")}>{busyBookingId === booking.id ? t.actionBusy : t.complete}</button>}</div></section>}
           {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
           {booking.status === "in_progress" && booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="status">{settlement.actualRequired}</p>}

@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Clock3, GripVertical, Navigation, Route, Users } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Clock3, GripVertical, Route, Users } from "lucide-react"
+import { DispatchRouteMap } from "@/components/dispatch-route-map"
 import { bookingBuffer, bookingStartMinutes, bookingWorkDuration, DEFAULT_TRANSFER_BUFFER_MIN, DISPATCH_SETTINGS_KEY, DISPATCH_SETTINGS_UPDATED_EVENT, updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
@@ -28,9 +29,9 @@ const hourLabel = (hour: number, language: Language) => {
 }
 const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.dispatchStatus ?? (booking.status === "confirmed" ? "assigned" : booking.status === "cancelled" ? "pending" : booking.status)
 const ROUTE_COPY = {
-  EN: { autoRoute: "Auto-group & route", optimized: "Route optimized", openRoute: "Open route", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loading: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
-  FR: { autoRoute: "Grouper et tracer", optimized: "Itinéraire optimisé", openRoute: "Ouvrir l’itinéraire", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loading: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
-  VI: { autoRoute: "Tự gom & sắp tuyến", optimized: "Đã tối ưu lộ trình", openRoute: "Mở lộ trình", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loading: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
+  EN: { autoRoute: "Batch & optimize route", optimizing: "Optimizing route…", optimized: "Route optimized", openRoute: "Open Route in Google Maps", continueRoute: "Open next segment", segment: "Segment", pickup: "Pickup / store", delivery: "Delivery", mapTitle: "Optimized route", loading: "Calculating the driving route…", mapUnavailable: "Google Maps is unavailable. Check the Maps JavaScript API key and enabled APIs.", routeUnavailable: "A route could not be calculated. Check the addresses and Routes API access.", waypointsLimit: "This batch is too large for one Routes API request. Split it into smaller batches.", routeStart: "Starts at the first pickup", routeStops: "route stops", booking: "booking", bookings: "bookings", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loadingWork: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
+  FR: { autoRoute: "Grouper et optimiser l’itinéraire", optimizing: "Optimisation de l’itinéraire…", optimized: "Itinéraire optimisé", openRoute: "Ouvrir l’itinéraire dans Google Maps", continueRoute: "Ouvrir le segment suivant", segment: "Segment", pickup: "Prise en charge / magasin", delivery: "Livraison", mapTitle: "Itinéraire optimisé", loading: "Calcul de l’itinéraire…", mapUnavailable: "Google Maps est indisponible. Vérifiez la clé API Maps JavaScript et les API activées.", routeUnavailable: "Impossible de calculer l’itinéraire. Vérifiez les adresses et l’accès à Routes API.", waypointsLimit: "Ce groupe est trop important pour une seule demande Routes. Divisez-le en groupes plus petits.", routeStart: "Départ au premier ramassage", routeStops: "arrêts", booking: "réservation", bookings: "réservations", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loadingWork: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
+  VI: { autoRoute: "Gộp đơn & Sắp xếp lộ trình", optimizing: "Đang tối ưu lộ trình…", optimized: "Đã tối ưu lộ trình", openRoute: "Mở lộ trình trên Google Maps", continueRoute: "Mở chặng tiếp theo", segment: "Chặng", pickup: "Điểm lấy hàng / cửa hàng", delivery: "Điểm giao hàng", mapTitle: "Lộ trình đã tối ưu", loading: "Đang tính tuyến đường…", mapUnavailable: "Google Maps hiện không khả dụng. Hãy kiểm tra API key và các API đã bật.", routeUnavailable: "Không thể tính lộ trình. Hãy kiểm tra địa chỉ và quyền truy cập Routes API.", waypointsLimit: "Lô này quá lớn cho một yêu cầu Routes. Hãy chia thành các lô nhỏ hơn.", routeStart: "Bắt đầu tại điểm lấy hàng đầu tiên", routeStops: "điểm dừng", booking: "đơn hàng", bookings: "đơn hàng", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loadingWork: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
 } satisfies Record<Language, Record<string, string>>
 const addressTokens = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["street", "avenue", "boulevard", "rue", "montreal", "montreal", "quebec", "qc", "road", "drive", "north", "south", "east", "west"].includes(token))
 const addressAffinity = (left: string, right: string) => {
@@ -51,6 +52,10 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   const [draggedBookingId, setDraggedBookingId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [moveMessage, setMoveMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [routeRequestedDate, setRouteRequestedDate] = useState<string | null>(null)
+  const [routeRequestId, setRouteRequestId] = useState(0)
+  const [routeBusy, setRouteBusy] = useState(false)
+  const [routeMetrics, setRouteMetrics] = useState<{ date: string; distanceKm: number; durationMinutes: number; stopCount: number } | null>(null)
 
   useEffect(() => {
     try {
@@ -79,7 +84,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     : settings.timeRange === "afternoon"
       ? Array.from({ length: 11 }, (_, index) => index + 13)
       : Array.from({ length: 24 }, (_, index) => index)
-  const activeBookings = bookings.filter(booking => booking.status !== "cancelled")
+  const activeBookings = useMemo(() => bookings.filter(booking => booking.status !== "cancelled"), [bookings])
   const rangeTitle = monthFormatter.format(startDate)
   const moveRange = (amount: number) => setSelectedDate(dateKey(addDays(startDate, amount * (view === "week" ? 7 : 1))))
   const staffFor = (key: string) => settings.staffByDate[key] ?? DEFAULT_STAFF
@@ -98,33 +103,10 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     })
   }
   const autoRouteForDate = (key: string) => {
-    const chronological = activeBookings.filter(booking => booking.date === key).sort((a, b) => a.time.localeCompare(b.time))
-    const ordered: StoredBooking[] = []
-    for (let index = 0; index < chronological.length;) {
-      const hour = chronological[index].time.slice(0, 2)
-      const batch: StoredBooking[] = []
-      while (index < chronological.length && chronological[index].time.slice(0, 2) === hour) batch.push(chronological[index++])
-      if (staffFor(key).hasAssistant) batch.sort((a, b) => Number(b.service === "shop") - Number(a.service === "shop"))
-      let current = batch.shift()
-      if (current) ordered.push(current)
-      while (batch.length) {
-        const previous = ordered[ordered.length - 1]
-        const previousEnd = previous?.dropoff ?? ""
-        let nearestIndex = 0
-        for (let candidateIndex = 1; candidateIndex < batch.length; candidateIndex++) {
-          const candidate = batch[candidateIndex]
-          const currentBest = batch[nearestIndex]
-          const affinity = addressAffinity(previousEnd, candidate.pickup || candidate.dropoff)
-          const bestAffinity = addressAffinity(previousEnd, currentBest.pickup || currentBest.dropoff)
-          if (affinity > bestAffinity) nearestIndex = candidateIndex
-        }
-        current = batch.splice(nearestIndex, 1)[0]
-        ordered.push(current)
-      }
-    }
-    const nextSettings = { ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [key]: ordered.map(booking => booking.id) } }
-    saveSettings(nextSettings)
-    setMoveMessage({ text: ROUTE_COPY[language].optimized, error: false })
+    setRouteRequestedDate(key)
+    setRouteMetrics(null)
+    setMoveMessage(null)
+    setRouteRequestId(id => id + 1)
   }
   const moveRouteStop = (key: string, bookingId: string, offset: -1 | 1) => {
     const dayRoute = routeForDate(key)
@@ -136,6 +118,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     saveSettings({ ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [key]: current } })
   }
   const dayRoute = routeForDate(selectedDate)
+  const routeCandidates = useMemo(() => activeBookings.filter(booking => booking.date === selectedDate).sort((left, right) => left.time.localeCompare(right.time)), [activeBookings, selectedDate])
   const routeClusters: { bookings: StoredBooking[]; addresses: string[] }[] = []
   for (const booking of dayRoute) {
     const addresses = [booking.pickup, booking.dropoff].filter(Boolean)
@@ -146,10 +129,6 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     } else routeClusters.push({ bookings: [booking], addresses })
   }
   const routeClusterLabel = new Map(routeClusters.flatMap((cluster, index) => cluster.bookings.length > 1 ? cluster.bookings.map(booking => [booking.id, `${ROUTE_COPY[language].cluster} ${index + 1}`] as const) : []))
-  const routeDuration = dayRoute.reduce((total, booking) => total + bookingWorkDuration(booking) + bookingBuffer(booking), 0) + Math.max(0, dayRoute.length - 1) * DEFAULT_TRANSFER_BUFFER_MIN
-  const routeDistance = dayRoute.reduce((total, booking) => total + (booking.estimatedDistanceKm ?? (booking.routeType === "intercity" ? 545 : 12)), 0) + Math.max(0, dayRoute.length - 1) * 4
-  const routeAddresses = dayRoute.flatMap(booking => [booking.pickup, booking.dropoff]).filter(Boolean)
-  const routeUrl = routeAddresses.length > 1 ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(routeAddresses[0])}&destination=${encodeURIComponent(routeAddresses[routeAddresses.length - 1])}&waypoints=${encodeURIComponent(routeAddresses.slice(1, -1).join("|"))}&travelmode=driving` : ""
   const updateStaff = (key: string, changes: Partial<DayStaff>) => {
     saveSettings({ ...settings, staffByDate: { ...settings.staffByDate, [key]: { ...staffFor(key), ...changes } } })
     if (changes.hasAssistant === false) {
@@ -224,11 +203,16 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     <div className="square-calendar-toolbar">
       <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
       <div className="calendar-toolbar-actions">
-        <button className="calendar-hours-toggle auto-route-button" type="button" onClick={() => autoRouteForDate(selectedDate)}><Route size={14}/>{ROUTE_COPY[language].autoRoute}</button>
+        <button className="calendar-hours-toggle auto-route-button" type="button" onClick={() => autoRouteForDate(selectedDate)} disabled={!dayRoute.length || routeBusy}><Route size={14}/>{routeBusy ? ROUTE_COPY[language].optimizing : ROUTE_COPY[language].autoRoute}</button>
         {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
       </div>
     </div>
-    {dayRoute.length > 0 && <div className="calendar-route-summary" aria-live="polite"><div><strong>{ROUTE_COPY[language].total} · {selectedDate}</strong><span>{dayRoute.length} {dayRoute.length === 1 ? ROUTE_COPY[language].stop : ROUTE_COPY[language].stops}</span><span>{Math.round(routeDuration)} {ROUTE_COPY[language].duration}</span><span>{routeDistance.toFixed(1)} {ROUTE_COPY[language].distance}</span></div>{routeUrl && <a href={routeUrl} target="_blank" rel="noreferrer" className="calendar-route-link"><Navigation size={13}/>{ROUTE_COPY[language].openRoute}</a>}</div>}
+    {dayRoute.length > 0 && <div className="calendar-route-summary" aria-live="polite"><div><strong>{ROUTE_COPY[language].total} · {selectedDate}</strong><span>{routeMetrics?.date === selectedDate ? routeMetrics.stopCount : dayRoute.length} {routeMetrics?.date === selectedDate ? (routeMetrics.stopCount === 1 ? ROUTE_COPY[language].stop : ROUTE_COPY[language].stops) : (dayRoute.length === 1 ? ROUTE_COPY[language].booking : ROUTE_COPY[language].bookings)}</span>{routeMetrics?.date === selectedDate && <><span>{routeMetrics.distanceKm.toFixed(1)} {ROUTE_COPY[language].distance}</span><span>{Math.round(routeMetrics.durationMinutes)} {ROUTE_COPY[language].duration}</span></>}</div></div>}
+    {routeRequestedDate === selectedDate && routeCandidates.length > 0 && <DispatchRouteMap bookings={routeCandidates} requestId={routeRequestId} labels={ROUTE_COPY[language]} onBusyChange={setRouteBusy} onOptimized={summary => {
+      saveSettings({ ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [selectedDate]: summary.bookingIds } })
+      setRouteMetrics({ date: selectedDate, distanceKm: summary.distanceKm, durationMinutes: summary.durationMinutes, stopCount: summary.stopCount })
+      setMoveMessage({ text: ROUTE_COPY[language].optimized, error: false })
+    }} />}
     {moveMode && <p className="calendar-move-hint" role="status">{t.selectMove}</p>}
     {moveMessage && <p className={moveMessage.error ? "form-error" : "calendar-move-success"} role={moveMessage.error ? "alert" : "status"}>{moveMessage.text}</p>}
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
@@ -275,7 +259,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
                   <div className="calendar-appointment-top"><span className="calendar-appointment-time"><GripVertical className="calendar-drag-handle" aria-label={t.drag}/><strong>{booking.time}</strong>{routeOrder.includes(booking.id) && <span className="calendar-stop-controls"><span className="calendar-stop-badge">{ROUTE_COPY[language].stop} #{routeForDate(key).findIndex(item => item.id === booking.id) + 1}</span>{routeClusterLabel.get(booking.id) && <span className="calendar-cluster-badge">{routeClusterLabel.get(booking.id)}</span>}<button type="button" className="calendar-stop-move" aria-label={`${ROUTE_COPY[language].previousStop}: ${booking.customerName}`} disabled={items.findIndex(item => item.id === booking.id) === 0 || items[items.findIndex(item => item.id === booking.id) - 1]?.time.slice(0, 2) !== booking.time.slice(0, 2)} onClick={event => { event.stopPropagation(); moveRouteStop(key, booking.id, -1) }}><ArrowUp size={11}/></button><button type="button" className="calendar-stop-move" aria-label={`${ROUTE_COPY[language].nextStop}: ${booking.customerName}`} disabled={items.findIndex(item => item.id === booking.id) === items.length - 1 || items[items.findIndex(item => item.id === booking.id) + 1]?.time.slice(0, 2) !== booking.time.slice(0, 2)} onClick={event => { event.stopPropagation(); moveRouteStop(key, booking.id, 1) }}><ArrowDown size={11}/></button></span>}</span><span className={`calendar-status status-${getDispatchStatus(booking)}`}>{t[getDispatchStatus(booking)]}</span></div>
                   <strong className="calendar-customer">{booking.customerName || "—"}</strong>
                   <span className="calendar-service">{booking.requestType || (booking.service === "shop" ? t.shopper : t.cargo)}</span>
-                  <span className="calendar-duration">{booking.service === "shop" ? `${booking.shoppingDurationMin ?? 60} ${ROUTE_COPY[language].shopping} + ${booking.estimatedTravelMin ?? Math.max(0, bookingWorkDuration(booking) - 60)} ${ROUTE_COPY[language].travel}` : `${booking.estimatedTravelMin ?? bookingWorkDuration(booking)} ${ROUTE_COPY[language].travel}${booking.loadingDurationMin ? ` + ${booking.loadingDurationMin} ${ROUTE_COPY[language].loading}` : ""}`} · {bookingBuffer(booking)} {ROUTE_COPY[language].buffer} {ROUTE_COPY[language].duration}</span>
+                  <span className="calendar-duration">{booking.service === "shop" ? `${booking.shoppingDurationMin ?? 60} ${ROUTE_COPY[language].shopping} + ${booking.estimatedTravelMin ?? Math.max(0, bookingWorkDuration(booking) - 60)} ${ROUTE_COPY[language].travel}` : `${booking.estimatedTravelMin ?? bookingWorkDuration(booking)} ${ROUTE_COPY[language].travel}${booking.loadingDurationMin ? ` + ${booking.loadingDurationMin} ${ROUTE_COPY[language].loadingWork}` : ""}`} · {bookingBuffer(booking)} {ROUTE_COPY[language].buffer} {ROUTE_COPY[language].duration}</span>
                   <label className="calendar-assignee"><span className="sr-only">{t.assignment}</span><select aria-label={`${t.assignment}: ${booking.customerName || booking.id}`} value={booking.assignedDriver ?? "unassigned"} onChange={event => assignDriver(booking, event.target.value)}><option value="unassigned">{t.unassigned}</option><option value="primary">{staffFor(key).driver || t.primary}</option>{staffFor(key).hasAssistant && <option value="assistant">{staffFor(key).assistant || t.assistant}</option>}</select></label>
                   {staffFor(key).hasAssistant && <label className="calendar-job-assistant"><input type="checkbox" checked={Boolean(booking.assistantSupport)} onChange={event => setAssistantSupport(booking, event.target.checked)}/><span>{t.assistant}</span></label>}
                   <label className="calendar-status-select"><span className="sr-only">{t.status}</span><select aria-label={`${t.status}: ${booking.customerName || booking.id}`} value={getDispatchStatus(booking)} onChange={event => changeStatus(booking, event.target.value as DispatchStatus)}>{STATUS_ORDER.map(status => <option key={status} value={status} disabled={status === "in_progress" && !booking.assignedDriver || status === "completed" && getDispatchStatus(booking) !== "in_progress"}>{t[status]}</option>)}</select></label>

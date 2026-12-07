@@ -80,7 +80,32 @@ export type StoredBooking = {
   driverNote?: string
   assignedDriver?: "primary" | "assistant" | null
   assistantSupport?: boolean
+  estimatedDurationMin?: number
+  estimatedTravelMin?: number
+  shoppingDurationMin?: number
+  loadingDurationMin?: number
+  bufferMin?: number
+  estimatedDistanceKm?: number
   dispatchStatus?: DispatchStatus
+}
+
+export const DEFAULT_TRANSFER_BUFFER_MIN = 20
+
+export function bookingWorkDuration(booking: Pick<StoredBooking, "service" | "routeType" | "estimatedDurationMin">) {
+  return booking.estimatedDurationMin ?? (booking.service === "shop" ? 75 : booking.routeType === "intercity" ? 330 : 35)
+}
+
+export function bookingBuffer(booking: Pick<StoredBooking, "service" | "routeType" | "bufferMin">) {
+  return booking.bufferMin ?? (booking.routeType === "intercity" ? 60 : booking.service === "shop" ? 20 : 25)
+}
+
+export function bookingStartMinutes(booking: Pick<StoredBooking, "time">) {
+  const [hours, minutes] = booking.time.split(":").map(Number)
+  return (hours || 0) * 60 + (minutes || 0)
+}
+
+export function bookingEndMinutes(booking: Pick<StoredBooking, "service" | "routeType" | "estimatedDurationMin" | "bufferMin" | "time">) {
+  return bookingStartMinutes(booking) + bookingWorkDuration(booking) + bookingBuffer(booking)
 }
 
 const STORAGE_KEY = "youber-bookings-v1"

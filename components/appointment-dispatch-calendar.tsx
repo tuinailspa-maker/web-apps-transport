@@ -1,13 +1,13 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowLeft, ArrowRight, CalendarDays, Clock3, GripVertical, Users } from "lucide-react"
-import { DISPATCH_SETTINGS_KEY, DISPATCH_SETTINGS_UPDATED_EVENT, updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Clock3, GripVertical, Navigation, Route, Users } from "lucide-react"
+import { bookingBuffer, bookingStartMinutes, bookingWorkDuration, DEFAULT_TRANSFER_BUFFER_MIN, DISPATCH_SETTINGS_KEY, DISPATCH_SETTINGS_UPDATED_EVENT, updateBooking, type DispatchStatus, type StoredBooking } from "@/lib/booking-store"
 
 type Language = "EN" | "FR" | "VI"
 type DayStaff = { driver: string; assistant: string; hasAssistant: boolean }
 type TimeRange = "full" | "morning" | "afternoon"
-type ScheduleSettings = { staffByDate: Record<string, DayStaff>; timeRange: TimeRange }
+type ScheduleSettings = { staffByDate: Record<string, DayStaff>; timeRange: TimeRange; routeOrderByDate: Record<string, string[]> }
 type Props = { language: Language; bookings: StoredBooking[]; onBookingsChange: (bookings: StoredBooking[]) => void; onStatusChange: (booking: StoredBooking, status: DispatchStatus) => void; actionError: string | null }
 
 const COPY = {
@@ -27,10 +27,23 @@ const hourLabel = (hour: number, language: Language) => {
   return `${value}:00 ${hour < 12 ? "AM" : "PM"}`
 }
 const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.dispatchStatus ?? (booking.status === "confirmed" ? "assigned" : booking.status === "cancelled" ? "pending" : booking.status)
+const ROUTE_COPY = {
+  EN: { autoRoute: "Auto-group & route", optimized: "Route optimized", openRoute: "Open route", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loading: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
+  FR: { autoRoute: "Grouper et tracer", optimized: "Itinéraire optimisé", openRoute: "Ouvrir l’itinéraire", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loading: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
+  VI: { autoRoute: "Tự gom & sắp tuyến", optimized: "Đã tối ưu lộ trình", openRoute: "Mở lộ trình", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loading: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
+} satisfies Record<Language, Record<string, string>>
+const addressTokens = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["street", "avenue", "boulevard", "rue", "montreal", "montreal", "quebec", "qc", "road", "drive", "north", "south", "east", "west"].includes(token))
+const addressAffinity = (left: string, right: string) => {
+  const a = new Set(addressTokens(left))
+  const b = new Set(addressTokens(right))
+  if (!a.size || !b.size) return 0
+  const shared = [...a].filter(token => b.has(token)).length
+  return shared / new Set([...a, ...b]).size
+}
 
 export function AppointmentDispatchCalendar({ language, bookings, onBookingsChange, onStatusChange, actionError }: Props) {
   const t = COPY[language]
-  const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, timeRange: "full" })
+  const [settings, setSettings] = useState<ScheduleSettings>({ staffByDate: {}, timeRange: "full", routeOrderByDate: {} })
   const [view, setView] = useState<"day" | "week">("week")
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()))
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null)
@@ -45,9 +58,9 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
       if (stored) {
         const parsed = JSON.parse(stored) as Partial<ScheduleSettings>
         const timeRange = parsed.timeRange === "morning" || parsed.timeRange === "afternoon" ? parsed.timeRange : "full"
-        setSettings({ staffByDate: parsed.staffByDate && typeof parsed.staffByDate === "object" ? parsed.staffByDate : {}, timeRange })
+        setSettings({ staffByDate: parsed.staffByDate && typeof parsed.staffByDate === "object" ? parsed.staffByDate : {}, timeRange, routeOrderByDate: parsed.routeOrderByDate && typeof parsed.routeOrderByDate === "object" ? parsed.routeOrderByDate : {} })
       }
-    } catch { setSettings({ staffByDate: {}, timeRange: "full" }) }
+    } catch { setSettings({ staffByDate: {}, timeRange: "full", routeOrderByDate: {} }) }
   }, [])
 
   const saveSettings = (next: ScheduleSettings) => {
@@ -70,6 +83,73 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   const rangeTitle = monthFormatter.format(startDate)
   const moveRange = (amount: number) => setSelectedDate(dateKey(addDays(startDate, amount * (view === "week" ? 7 : 1))))
   const staffFor = (key: string) => settings.staffByDate[key] ?? DEFAULT_STAFF
+  const routeForDate = (key: string) => {
+    const dayBookings = activeBookings.filter(booking => booking.date === key)
+    const order = settings.routeOrderByDate[key] ?? []
+    return [...dayBookings].sort((a, b) => {
+      const timeOrder = a.time.localeCompare(b.time)
+      if (timeOrder !== 0) return timeOrder
+      const aIndex = order.indexOf(a.id)
+      const bIndex = order.indexOf(b.id)
+      if (aIndex >= 0 && bIndex >= 0) return aIndex - bIndex
+      if (aIndex >= 0) return -1
+      if (bIndex >= 0) return 1
+      return 0
+    })
+  }
+  const autoRouteForDate = (key: string) => {
+    const chronological = activeBookings.filter(booking => booking.date === key).sort((a, b) => a.time.localeCompare(b.time))
+    const ordered: StoredBooking[] = []
+    for (let index = 0; index < chronological.length;) {
+      const hour = chronological[index].time.slice(0, 2)
+      const batch: StoredBooking[] = []
+      while (index < chronological.length && chronological[index].time.slice(0, 2) === hour) batch.push(chronological[index++])
+      if (staffFor(key).hasAssistant) batch.sort((a, b) => Number(b.service === "shop") - Number(a.service === "shop"))
+      let current = batch.shift()
+      if (current) ordered.push(current)
+      while (batch.length) {
+        const previous = ordered[ordered.length - 1]
+        const previousEnd = previous?.dropoff ?? ""
+        let nearestIndex = 0
+        for (let candidateIndex = 1; candidateIndex < batch.length; candidateIndex++) {
+          const candidate = batch[candidateIndex]
+          const currentBest = batch[nearestIndex]
+          const affinity = addressAffinity(previousEnd, candidate.pickup || candidate.dropoff)
+          const bestAffinity = addressAffinity(previousEnd, currentBest.pickup || currentBest.dropoff)
+          if (affinity > bestAffinity) nearestIndex = candidateIndex
+        }
+        current = batch.splice(nearestIndex, 1)[0]
+        ordered.push(current)
+      }
+    }
+    const nextSettings = { ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [key]: ordered.map(booking => booking.id) } }
+    saveSettings(nextSettings)
+    setMoveMessage({ text: ROUTE_COPY[language].optimized, error: false })
+  }
+  const moveRouteStop = (key: string, bookingId: string, offset: -1 | 1) => {
+    const dayRoute = routeForDate(key)
+    const current = dayRoute.map(booking => booking.id)
+    const index = current.indexOf(bookingId)
+    const nextIndex = index + offset
+    if (index < 0 || nextIndex < 0 || nextIndex >= current.length || dayRoute[index].time.slice(0, 2) !== dayRoute[nextIndex].time.slice(0, 2)) return
+    ;[current[index], current[nextIndex]] = [current[nextIndex], current[index]]
+    saveSettings({ ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [key]: current } })
+  }
+  const dayRoute = routeForDate(selectedDate)
+  const routeClusters: { bookings: StoredBooking[]; addresses: string[] }[] = []
+  for (const booking of dayRoute) {
+    const addresses = [booking.pickup, booking.dropoff].filter(Boolean)
+    const matchingCluster = routeClusters.find(cluster => cluster.addresses.some(existing => addresses.some(address => addressAffinity(existing, address) >= 0.2)))
+    if (matchingCluster) {
+      matchingCluster.bookings.push(booking)
+      matchingCluster.addresses.push(...addresses)
+    } else routeClusters.push({ bookings: [booking], addresses })
+  }
+  const routeClusterLabel = new Map(routeClusters.flatMap((cluster, index) => cluster.bookings.length > 1 ? cluster.bookings.map(booking => [booking.id, `${ROUTE_COPY[language].cluster} ${index + 1}`] as const) : []))
+  const routeDuration = dayRoute.reduce((total, booking) => total + bookingWorkDuration(booking) + bookingBuffer(booking), 0) + Math.max(0, dayRoute.length - 1) * DEFAULT_TRANSFER_BUFFER_MIN
+  const routeDistance = dayRoute.reduce((total, booking) => total + (booking.estimatedDistanceKm ?? (booking.routeType === "intercity" ? 545 : 12)), 0) + Math.max(0, dayRoute.length - 1) * 4
+  const routeAddresses = dayRoute.flatMap(booking => [booking.pickup, booking.dropoff]).filter(Boolean)
+  const routeUrl = routeAddresses.length > 1 ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(routeAddresses[0])}&destination=${encodeURIComponent(routeAddresses[routeAddresses.length - 1])}&waypoints=${encodeURIComponent(routeAddresses.slice(1, -1).join("|"))}&travelmode=driving` : ""
   const updateStaff = (key: string, changes: Partial<DayStaff>) => {
     saveSettings({ ...settings, staffByDate: { ...settings.staffByDate, [key]: { ...staffFor(key), ...changes } } })
     if (changes.hasAssistant === false) {
@@ -92,13 +172,19 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   }
   const slotWarning = (date: string, hour: number, items: StoredBooking[]) => {
     const crew = staffFor(date)
-    if (crew.hasAssistant) {
-      const shoppers = items.filter(item => item.service === "shop")
-      const groupedShopperSlot = shoppers.length === items.length && shoppers.length > 1 && shoppers.length <= 4
-      if (groupedShopperSlot) return null
-      if (shoppers.length > 4) return { title: t.capacity, detail: t.capacityDetail }
-    }
-    return items.length > 1 ? { title: t.conflict, detail: t.conflictDetail } : null
+    const dayBookings = activeBookings.filter(item => item.date === date)
+    const shoppersAtHour = dayBookings.filter(item => item.service === "shop" && Number(item.time.split(":")[0]) === hour)
+    if (crew.hasAssistant && shoppersAtHour.length > 4) return { title: t.capacity, detail: t.capacityDetail }
+    const conflictingBookings = dayBookings.some((booking, index) => dayBookings.slice(index + 1).some(other => {
+      const firstStart = bookingStartMinutes(booking)
+      const secondStart = bookingStartMinutes(other)
+      const firstEnd = firstStart + bookingWorkDuration(booking) + bookingBuffer(booking)
+      const secondEnd = secondStart + bookingWorkDuration(other) + bookingBuffer(other)
+      const overlapsWithTransferGap = firstStart < secondEnd + DEFAULT_TRANSFER_BUFFER_MIN && firstEnd + DEFAULT_TRANSFER_BUFFER_MIN > secondStart
+      const grouped = crew.hasAssistant && booking.service === "shop" && other.service === "shop" && Number(booking.time.split(":")[0]) === Number(other.time.split(":")[0]) && shoppersAtHour.length <= 4
+      return overlapsWithTransferGap && !grouped && (Number(booking.time.split(":")[0]) === hour || Number(other.time.split(":")[0]) === hour)
+    }))
+    return conflictingBookings ? { title: t.conflict, detail: t.conflictDetail } : null
   }
   const moveBookingToSlot = (bookingId: string, date: string, hour: number) => {
     const booking = bookings.find(item => item.id === bookingId)
@@ -138,9 +224,11 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
     <div className="square-calendar-toolbar">
       <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
       <div className="calendar-toolbar-actions">
+        <button className="calendar-hours-toggle auto-route-button" type="button" onClick={() => autoRouteForDate(selectedDate)}><Route size={14}/>{ROUTE_COPY[language].autoRoute}</button>
         {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
       </div>
     </div>
+    {dayRoute.length > 0 && <div className="calendar-route-summary" aria-live="polite"><div><strong>{ROUTE_COPY[language].total} · {selectedDate}</strong><span>{dayRoute.length} {dayRoute.length === 1 ? ROUTE_COPY[language].stop : ROUTE_COPY[language].stops}</span><span>{Math.round(routeDuration)} {ROUTE_COPY[language].duration}</span><span>{routeDistance.toFixed(1)} {ROUTE_COPY[language].distance}</span></div>{routeUrl && <a href={routeUrl} target="_blank" rel="noreferrer" className="calendar-route-link"><Navigation size={13}/>{ROUTE_COPY[language].openRoute}</a>}</div>}
     {moveMode && <p className="calendar-move-hint" role="status">{t.selectMove}</p>}
     {moveMessage && <p className={moveMessage.error ? "form-error" : "calendar-move-success"} role={moveMessage.error ? "alert" : "status"}>{moveMessage.text}</p>}
     {actionError && <p className="form-error" role="alert">{actionError}</p>}
@@ -162,7 +250,15 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
           <div className="calendar-hour-label"><Clock3 size={12}/><span>{hourLabel(hour, language)}</span></div>
           {dates.map(date => {
             const key = dateKey(date)
-            const items = activeBookings.filter(booking => booking.date === key && Number(booking.time.split(":")[0]) === hour).sort((a, b) => a.time.localeCompare(b.time))
+            const routeOrder = settings.routeOrderByDate[key] ?? []
+            const items = activeBookings.filter(booking => booking.date === key && Number(booking.time.split(":")[0]) === hour).sort((a, b) => {
+              const aIndex = routeOrder.indexOf(a.id)
+              const bIndex = routeOrder.indexOf(b.id)
+              if (aIndex >= 0 && bIndex >= 0) return aIndex - bIndex
+              if (aIndex >= 0) return -1
+              if (bIndex >= 0) return 1
+              return a.time.localeCompare(b.time)
+            })
             const warning = slotWarning(key, hour, items)
             const slotKey = `${key}-${hour}`
             return <div className={`calendar-slot${warning ? " has-slot-warning" : ""}${dropTarget === slotKey ? " is-drop-target" : ""}${selectedBookingId && selectedBookingId !== items[0]?.id ? " can-receive-drop" : ""}`} key={slotKey}
@@ -176,9 +272,10 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
                   onClick={event => { event.stopPropagation(); if (moveMode && selectedBookingId && selectedBookingId !== booking.id) moveBookingToSlot(selectedBookingId, key, hour); else { setSelectedBookingId(booking.id); setMoveMessage(null) } }}
                   onDragStart={event => { event.dataTransfer.setData("text/booking-id", booking.id); event.dataTransfer.setData("text/plain", booking.id); event.dataTransfer.effectAllowed = "move"; setDraggedBookingId(booking.id); setSelectedBookingId(booking.id); setMoveMessage(null) }}
                   onDragEnd={() => { setDraggedBookingId(null); setDropTarget(null) }}>
-                  <div className="calendar-appointment-top"><span className="calendar-appointment-time"><GripVertical className="calendar-drag-handle" aria-label={t.drag}/><strong>{booking.time}</strong></span><span className={`calendar-status status-${getDispatchStatus(booking)}`}>{t[getDispatchStatus(booking)]}</span></div>
+                  <div className="calendar-appointment-top"><span className="calendar-appointment-time"><GripVertical className="calendar-drag-handle" aria-label={t.drag}/><strong>{booking.time}</strong>{routeOrder.includes(booking.id) && <span className="calendar-stop-controls"><span className="calendar-stop-badge">{ROUTE_COPY[language].stop} #{routeForDate(key).findIndex(item => item.id === booking.id) + 1}</span>{routeClusterLabel.get(booking.id) && <span className="calendar-cluster-badge">{routeClusterLabel.get(booking.id)}</span>}<button type="button" className="calendar-stop-move" aria-label={`${ROUTE_COPY[language].previousStop}: ${booking.customerName}`} disabled={items.findIndex(item => item.id === booking.id) === 0 || items[items.findIndex(item => item.id === booking.id) - 1]?.time.slice(0, 2) !== booking.time.slice(0, 2)} onClick={event => { event.stopPropagation(); moveRouteStop(key, booking.id, -1) }}><ArrowUp size={11}/></button><button type="button" className="calendar-stop-move" aria-label={`${ROUTE_COPY[language].nextStop}: ${booking.customerName}`} disabled={items.findIndex(item => item.id === booking.id) === items.length - 1 || items[items.findIndex(item => item.id === booking.id) + 1]?.time.slice(0, 2) !== booking.time.slice(0, 2)} onClick={event => { event.stopPropagation(); moveRouteStop(key, booking.id, 1) }}><ArrowDown size={11}/></button></span>}</span><span className={`calendar-status status-${getDispatchStatus(booking)}`}>{t[getDispatchStatus(booking)]}</span></div>
                   <strong className="calendar-customer">{booking.customerName || "—"}</strong>
                   <span className="calendar-service">{booking.requestType || (booking.service === "shop" ? t.shopper : t.cargo)}</span>
+                  <span className="calendar-duration">{booking.service === "shop" ? `${booking.shoppingDurationMin ?? 60} ${ROUTE_COPY[language].shopping} + ${booking.estimatedTravelMin ?? Math.max(0, bookingWorkDuration(booking) - 60)} ${ROUTE_COPY[language].travel}` : `${booking.estimatedTravelMin ?? bookingWorkDuration(booking)} ${ROUTE_COPY[language].travel}${booking.loadingDurationMin ? ` + ${booking.loadingDurationMin} ${ROUTE_COPY[language].loading}` : ""}`} · {bookingBuffer(booking)} {ROUTE_COPY[language].buffer} {ROUTE_COPY[language].duration}</span>
                   <label className="calendar-assignee"><span className="sr-only">{t.assignment}</span><select aria-label={`${t.assignment}: ${booking.customerName || booking.id}`} value={booking.assignedDriver ?? "unassigned"} onChange={event => assignDriver(booking, event.target.value)}><option value="unassigned">{t.unassigned}</option><option value="primary">{staffFor(key).driver || t.primary}</option>{staffFor(key).hasAssistant && <option value="assistant">{staffFor(key).assistant || t.assistant}</option>}</select></label>
                   {staffFor(key).hasAssistant && <label className="calendar-job-assistant"><input type="checkbox" checked={Boolean(booking.assistantSupport)} onChange={event => setAssistantSupport(booking, event.target.checked)}/><span>{t.assistant}</span></label>}
                   <label className="calendar-status-select"><span className="sr-only">{t.status}</span><select aria-label={`${t.status}: ${booking.customerName || booking.id}`} value={getDispatchStatus(booking)} onChange={event => changeStatus(booking, event.target.value as DispatchStatus)}>{STATUS_ORDER.map(status => <option key={status} value={status} disabled={status === "in_progress" && !booking.assignedDriver || status === "completed" && getDispatchStatus(booking) !== "in_progress"}>{t[status]}</option>)}</select></label>

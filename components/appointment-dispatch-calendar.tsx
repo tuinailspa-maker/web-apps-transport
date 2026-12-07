@@ -30,9 +30,9 @@ const hourLabel = (hour: number, language: Language) => {
 }
 const getDispatchStatus = (booking: StoredBooking): DispatchStatus => booking.dispatchStatus ?? (booking.status === "confirmed" ? "assigned" : booking.status === "cancelled" ? "pending" : booking.status)
 const ROUTE_COPY = {
-  EN: { autoRoute: "Batch & optimize route", optimizing: "Optimizing route…", optimized: "Route optimized", openRoute: "Open Route in Google Maps ↗", continueRoute: "Open next segment", segment: "Segment", pickup: "Pickup / store", delivery: "Delivery", mapTitle: "Optimized route", loading: "Calculating the driving route…", mapUnavailable: "Google Maps is unavailable. Check the Maps JavaScript API key and enabled APIs.", routeUnavailable: "A route could not be calculated. Check the addresses and Google Maps Directions access.", waypointsLimit: "This batch exceeds Google Maps’ waypoint limit. Split it into smaller batches.", startRoute: "Start Optimized Route", routeStart: "Starts at the driver’s current location", routeStops: "route stops", booking: "booking", bookings: "bookings", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loadingWork: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
-  FR: { autoRoute: "Grouper et optimiser l’itinéraire", optimizing: "Optimisation de l’itinéraire…", optimized: "Itinéraire optimisé", openRoute: "Ouvrir l’itinéraire dans Google Maps ↗", continueRoute: "Ouvrir le segment suivant", segment: "Segment", pickup: "Prise en charge / magasin", delivery: "Livraison", mapTitle: "Itinéraire optimisé", loading: "Calcul de l’itinéraire…", mapUnavailable: "Google Maps est indisponible. Vérifiez la clé API Maps JavaScript et les API activées.", routeUnavailable: "Impossible de calculer l’itinéraire. Vérifiez les adresses et l’accès à Google Maps Directions.", waypointsLimit: "Ce groupe dépasse la limite d’étapes Google Maps. Divisez-le en groupes plus petits.", startRoute: "Démarrer l’itinéraire optimisé", routeStart: "Départ à la position actuelle du chauffeur", routeStops: "arrêts", booking: "réservation", bookings: "réservations", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loadingWork: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
-  VI: { autoRoute: "Gộp đơn & Sắp xếp lộ trình", optimizing: "Đang tối ưu lộ trình…", optimized: "Đã tối ưu lộ trình", openRoute: "Mở lộ trình trên Google Maps ↗", continueRoute: "Mở chặng tiếp theo", segment: "Chặng", pickup: "Điểm lấy hàng / cửa hàng", delivery: "Điểm giao hàng", mapTitle: "Lộ trình đã tối ưu", loading: "Đang tính tuyến đường…", mapUnavailable: "Google Maps hiện không khả dụng. Hãy kiểm tra API key và các API đã bật.", routeUnavailable: "Không thể tính lộ trình. Hãy kiểm tra địa chỉ và quyền truy cập Google Maps Directions.", waypointsLimit: "Lô này vượt quá giới hạn điểm dừng của Google Maps. Hãy chia thành các lô nhỏ hơn.", startRoute: "Bắt đầu chuyến theo lộ trình tối ưu", routeStart: "Bắt đầu tại vị trí hiện tại của tài xế", routeStops: "điểm dừng", booking: "đơn hàng", bookings: "đơn hàng", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loadingWork: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
+  EN: { autoRoute: "Batch & prepare route links", optimizing: "Preparing route links…", optimized: "Route order updated", openRoute: "Open Route in Google Maps ↗", continueRoute: "Open next segment", segment: "Segment", pickup: "Pickup / store", delivery: "Delivery", mapTitle: "Optimized route", loading: "Preparing route links…", mapUnavailable: "GPS is unavailable; using the Montreal default address.", routeUnavailable: "Route links could not be prepared.", waypointsLimit: "For long routes, open the next leg separately.", startRoute: "Start Route", routeStart: "Starts at the driver’s GPS location or Montreal default", routeStops: "route stops", booking: "booking", bookings: "bookings", stop: "Stop", stops: "stops", total: "Route estimate", distance: "km", duration: "min", work: "work", buffer: "buffer", shopping: "shopping", travel: "travel", loadingWork: "loading", cluster: "Cluster", previousStop: "Move stop up", nextStop: "Move stop down" },
+  FR: { autoRoute: "Grouper et préparer les liens d’itinéraire", optimizing: "Préparation des liens…", optimized: "Ordre du trajet mis à jour", openRoute: "Ouvrir l’itinéraire dans Google Maps ↗", continueRoute: "Ouvrir le segment suivant", segment: "Segment", pickup: "Prise en charge / magasin", delivery: "Livraison", mapTitle: "Itinéraire optimisé", loading: "Préparation des liens…", mapUnavailable: "GPS indisponible; adresse par défaut de Montréal utilisée.", routeUnavailable: "Impossible de préparer les liens d’itinéraire.", waypointsLimit: "Pour un trajet long, ouvrez chaque étape séparément.", startRoute: "Démarrer le trajet", routeStart: "Position GPS du chauffeur ou adresse par défaut de Montréal", routeStops: "arrêts", booking: "réservation", bookings: "réservations", stop: "Arrêt", stops: "arrêts", total: "Estimation du trajet", distance: "km", duration: "min", work: "service", buffer: "marge", shopping: "magasinage", travel: "trajet", loadingWork: "chargement", cluster: "Groupe", previousStop: "Monter l’arrêt", nextStop: "Descendre l’arrêt" },
+  VI: { autoRoute: "Gộp đơn & chuẩn bị link lộ trình", optimizing: "Đang chuẩn bị link lộ trình…", optimized: "Đã cập nhật thứ tự lộ trình", openRoute: "Mở lộ trình trên Google Maps ↗", continueRoute: "Mở chặng tiếp theo", segment: "Chặng", pickup: "Điểm lấy hàng / cửa hàng", delivery: "Điểm giao hàng", mapTitle: "Lộ trình đã tối ưu", loading: "Đang chuẩn bị link lộ trình…", mapUnavailable: "Không có GPS; đang dùng địa chỉ mặc định Montreal.", routeUnavailable: "Không thể chuẩn bị link lộ trình.", waypointsLimit: "Với tuyến đường dài, hãy mở riêng từng chặng.", startRoute: "Bắt đầu chuyến", routeStart: "Vị trí GPS tài xế hoặc địa chỉ mặc định Montreal", routeStops: "điểm dừng", booking: "đơn hàng", bookings: "đơn hàng", stop: "Điểm dừng", stops: "điểm dừng", total: "Ước tính tuyến", distance: "km", duration: "phút", work: "dịch vụ", buffer: "dự phòng", shopping: "mua sắm", travel: "di chuyển", loadingWork: "bốc xếp", cluster: "Cụm", previousStop: "Đưa điểm dừng lên", nextStop: "Đưa điểm dừng xuống" },
 } satisfies Record<Language, Record<string, string>>
 const addressTokens = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(token => token.length > 2 && !["street", "avenue", "boulevard", "rue", "montreal", "montreal", "quebec", "qc", "road", "drive", "north", "south", "east", "west"].includes(token))
 const addressAffinity = (left: string, right: string) => {
@@ -56,7 +56,7 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   const [routeRequestedDate, setRouteRequestedDate] = useState<string | null>(null)
   const [routeRequestId, setRouteRequestId] = useState(0)
   const [routeBusy, setRouteBusy] = useState(false)
-  const [routeMetrics, setRouteMetrics] = useState<{ date: string; distanceKm: number; durationMinutes: number; stopCount: number } | null>(null)
+  const [routeMetrics, setRouteMetrics] = useState<{ date: string; stopCount: number } | null>(null)
   const [routeStartBookingIds, setRouteStartBookingIds] = useState<string[] | null>(null)
 
   useEffect(() => {
@@ -132,14 +132,19 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   }
   const dayRoute = routeForDate(selectedDate)
   const routeCandidates = useMemo(() => {
-    if (routeStartBookingIds) {
-      return routeStartBookingIds.map(id => activeBookings.find(booking => booking.id === id)).filter((booking): booking is StoredBooking => Boolean(booking))
-    }
-    const confirmedForDay = activeBookings.filter(booking => booking.date === selectedDate && booking.status === "confirmed").sort((left, right) => left.time.localeCompare(right.time))
-    const selectedBooking = confirmedForDay.find(booking => booking.id === selectedBookingId)
-    const targetHour = selectedBooking?.time.slice(0, 2) ?? confirmedForDay[0]?.time.slice(0, 2)
-    return targetHour ? confirmedForDay.filter(booking => booking.time.slice(0, 2) === targetHour) : []
-  }, [activeBookings, routeStartBookingIds, selectedBookingId, selectedDate])
+    const candidates = routeStartBookingIds
+      ? routeStartBookingIds.map(id => activeBookings.find(booking => booking.id === id)).filter((booking): booking is StoredBooking => Boolean(booking))
+      : activeBookings.filter(booking => booking.date === selectedDate && (booking.status === "confirmed" || booking.status === "in_progress"))
+    const order = settings.routeOrderByDate[selectedDate] ?? []
+    return [...candidates].sort((left, right) => {
+      const leftIndex = order.indexOf(left.id)
+      const rightIndex = order.indexOf(right.id)
+      if (leftIndex >= 0 && rightIndex >= 0) return leftIndex - rightIndex
+      if (leftIndex >= 0) return -1
+      if (rightIndex >= 0) return 1
+      return left.time.localeCompare(right.time)
+    })
+  }, [activeBookings, routeStartBookingIds, selectedDate, settings.routeOrderByDate])
   const routeClusters: { bookings: StoredBooking[]; addresses: string[] }[] = []
   for (const booking of dayRoute) {
     const addresses = [booking.pickup, booking.dropoff].filter(Boolean)
@@ -228,10 +233,10 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
         {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
       </div>
     </div>
-    {dayRoute.length > 0 && <div className="calendar-route-summary" aria-live="polite"><div><strong>{ROUTE_COPY[language].total} · {selectedDate}</strong><span>{routeMetrics?.date === selectedDate ? routeMetrics.stopCount : dayRoute.length} {routeMetrics?.date === selectedDate ? (routeMetrics.stopCount === 1 ? ROUTE_COPY[language].stop : ROUTE_COPY[language].stops) : (dayRoute.length === 1 ? ROUTE_COPY[language].booking : ROUTE_COPY[language].bookings)}</span>{routeMetrics?.date === selectedDate && <><span>{routeMetrics.distanceKm.toFixed(1)} {ROUTE_COPY[language].distance}</span><span>{Math.round(routeMetrics.durationMinutes)} {ROUTE_COPY[language].duration}</span></>}</div></div>}
-    {routeRequestedDate === selectedDate && routeCandidates.length > 0 && <DispatchRouteMap bookings={routeCandidates} requestId={routeRequestId} labels={ROUTE_COPY[language]} onStartTrip={onStartTrip} onBusyChange={setRouteBusy} onOptimized={summary => {
+    {dayRoute.length > 0 && <div className="calendar-route-summary" aria-live="polite"><div><strong>{ROUTE_COPY[language].total} · {selectedDate}</strong><span>{routeMetrics?.date === selectedDate ? routeMetrics.stopCount : dayRoute.length} {routeMetrics?.date === selectedDate ? (routeMetrics.stopCount === 1 ? ROUTE_COPY[language].stop : ROUTE_COPY[language].stops) : (dayRoute.length === 1 ? ROUTE_COPY[language].booking : ROUTE_COPY[language].bookings)}</span></div></div>}
+    {routeRequestedDate === selectedDate && routeCandidates.length > 0 && <DispatchRouteMap bookings={routeCandidates} language={language} requestId={routeRequestId} labels={ROUTE_COPY[language]} onStartTrip={onStartTrip} onBusyChange={setRouteBusy} onOptimized={summary => {
       saveSettings({ ...settings, routeOrderByDate: { ...settings.routeOrderByDate, [selectedDate]: summary.bookingIds } })
-      setRouteMetrics({ date: selectedDate, distanceKm: summary.distanceKm, durationMinutes: summary.durationMinutes, stopCount: summary.stopCount })
+      setRouteMetrics({ date: selectedDate, stopCount: summary.stopCount })
       setMoveMessage({ text: ROUTE_COPY[language].optimized, error: false })
     }} />}
     {moveMode && <p className="calendar-move-hint" role="status">{t.selectMove}</p>}

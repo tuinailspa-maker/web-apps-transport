@@ -1,348 +1,131 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { ExternalLink, MapPin, Navigation } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { ArrowDown, ArrowUp, MapPin, Navigation, Route } from "lucide-react"
 import type { StoredBooking } from "@/lib/booking-store"
 
-type RouteStop = { address: string; kind: "origin" | "pickup" | "delivery"; bookingIds: string[]; customers: string[] }
-type RouteSummary = { distanceKm: number; durationMinutes: number; stopCount: number; bookingIds: string[] }
+type Language = "EN" | "FR" | "VI"
+type Stop = { id: string; bookingId: string; customer: string; kind: "pickup" | "delivery"; address: string }
 type Props = {
   bookings: StoredBooking[]
+  language: Language
   requestId: number
-  labels: {
-    mapTitle: string
-    loading: string
-    mapUnavailable: string
-    routeUnavailable: string
-    waypointsLimit: string
-    pickup: string
-    delivery: string
-    openRoute: string
-    continueRoute: string
-    segment: string
-    routeStart: string
-    routeStops: string
-    startRoute: string
-  }
-  onOptimized: (summary: RouteSummary) => void
+  labels: Record<string, string>
+  onOptimized: (summary: { stopCount: number; bookingIds: string[] }) => void
   onBusyChange: (busy: boolean) => void
   onStartTrip: (bookings: StoredBooking[]) => void
 }
 
-const MAX_WAYPOINTS_PER_REQUEST = 25
-const mapCenter: google.maps.LatLngLiteral = { lat: 45.5019, lng: -73.5674 }
-const DEFAULT_ROUTE_ADDRESS = "1570 Rue Saint-Timothée, Montréal, QC"
-const genericAddress = /^(me|my location|current location|your location|my address|current position)$/i
+const DEFAULT_ADDRESS = "1570 Rue Saint-Timothée, Montréal, QC H2L 3N9"
+const GENERIC_ADDRESS = /^(me|my location|current location|your location|my address|current position)$/i
+const STORAGE_KEY = "youber-batch-route-order-v2"
 
-function makeStops(bookings: StoredBooking[], kind: "pickup" | "delivery", fallback: string): RouteStop[] {
-  const grouped = new Map<string, RouteStop>()
-  for (const booking of bookings) {
-    const rawAddress = (kind === "pickup" ? booking.pickup : booking.dropoff)?.trim() ?? ""
-    const address = !rawAddress || genericAddress.test(rawAddress) ? fallback : rawAddress
-    const key = address.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ")
-    const stop = grouped.get(key)
-    if (stop) {
-      stop.bookingIds.push(booking.id)
-      if (booking.customerName && !stop.customers.includes(booking.customerName)) stop.customers.push(booking.customerName)
-    } else {
-      grouped.set(key, { address, kind, bookingIds: [booking.id], customers: booking.customerName ? [booking.customerName] : [] })
-    }
-  }
-  return [...grouped.values()]
+const COPY: Record<Language, { pickup: string; delivery: string; origin: string; open: string; openFull: string; update: string; stop: string; stops: string; leg: string; start: string; empty: string; gps: string }> = {
+  EN: { pickup: "Pickup / store", delivery: "Delivery", origin: "Current location", open: "Open Google Maps (iPhone)", openFull: "Open full route in Google Maps", update: "Update route", stop: "Stop", stops: "stops", leg: "Leg", start: "Start route", empty: "No confirmed or in-progress bookings for this day.", gps: "GPS location or Montreal default" },
+  FR: { pickup: "Prise en charge / magasin", delivery: "Livraison", origin: "Position actuelle", open: "Ouvrir Google Maps (iPhone)", openFull: "Ouvrir le trajet complet dans Google Maps", update: "Mettre à jour l’itinéraire", stop: "Arrêt", stops: "arrêts", leg: "Étape", start: "Démarrer le trajet", empty: "Aucune réservation confirmée ou en cours pour cette journée.", gps: "Position GPS ou adresse par défaut à Montréal" },
+  VI: { pickup: "Điểm đón / cửa hàng", delivery: "Điểm giao", origin: "Vị trí hiện tại", open: "Mở Google Maps (iPhone)", openFull: "Mở toàn tuyến trong Google Maps", update: "Cập nhật lộ trình", stop: "Điểm dừng", stops: "điểm dừng", leg: "Chặng", start: "Bắt đầu lộ trình", empty: "Không có đơn đã xác nhận hoặc đang thực hiện trong ngày này.", gps: "Vị trí GPS hoặc địa chỉ mặc định Montreal" },
 }
 
-function mapsUrl(stops: RouteStop[]) {
-  const waypoints = stops.slice(1, -1).map(stop => stop.address)
-  const params = new URLSearchParams({ api: "1", origin: stops[0].address, destination: stops[stops.length - 1].address, travelmode: "driving" })
+function mapsUrl(origin: string, destination: string, waypoints: string[] = []) {
+  const params = new URLSearchParams({ api: "1", origin, destination, travelmode: "driving" })
   if (waypoints.length) params.set("waypoints", waypoints.join("|"))
   return `https://www.google.com/maps/dir/?${params.toString()}`
 }
 
-function mapsSegments(stops: RouteStop[]) {
-  const segments: RouteStop[][] = []
-  for (let start = 0; start < stops.length - 1; start += 4) segments.push(stops.slice(start, start + 5))
-  return segments.map(mapsUrl)
-}
-
-function vehicleOrigin(): Promise<string> {
+function getDeviceLocation(): Promise<string> {
   return new Promise(resolve => {
-    if (!navigator.geolocation) {
-      resolve(DEFAULT_ROUTE_ADDRESS)
-      return
-    }
+    if (!navigator.geolocation) return resolve(DEFAULT_ADDRESS)
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve(`${coords.latitude},${coords.longitude}`),
-      () => resolve(DEFAULT_ROUTE_ADDRESS),
+      () => resolve(DEFAULT_ADDRESS),
       { enableHighAccuracy: false, timeout: 2500, maximumAge: 120_000 },
     )
   })
 }
 
-type ComputedLeg = { distanceMeters: number; durationSeconds: number; start: google.maps.LatLng; end: google.maps.LatLng }
-type ComputedRoute = { legs: ComputedLeg[]; waypointOrder: number[]; draw: (map: google.maps.Map, color: string) => () => void }
-
-function requestDirections(service: google.maps.DirectionsService, RoutesApi: typeof google.maps.routes.Route, origin: string, destination: string, waypoints: RouteStop[]): Promise<ComputedRoute> {
-  return new Promise((resolve, reject) => {
-    service.route({
-      origin,
-      destination,
-      waypoints: waypoints.map(stop => ({ location: stop.address, stopover: true })),
-      optimizeWaypoints: waypoints.length > 1,
-      travelMode: google.maps.TravelMode.DRIVING,
-      region: "CA",
-      unitSystem: google.maps.UnitSystem.METRIC,
-    }, (result, status) => {
-      const route = result?.routes[0]
-      if (status === google.maps.DirectionsStatus.OK && route) {
-        resolve({
-          legs: route.legs.map(leg => ({ distanceMeters: leg.distance?.value ?? 0, durationSeconds: leg.duration?.value ?? 0, start: leg.start_location, end: leg.end_location })),
-          waypointOrder: route.waypoint_order ?? waypoints.map((_, index) => index),
-          draw: (map, color) => {
-            const renderer = new google.maps.DirectionsRenderer({ map, suppressMarkers: true, preserveViewport: true, polylineOptions: { strokeColor: color, strokeOpacity: 0.9, strokeWeight: 6 } })
-            renderer.setDirections(result)
-            return () => renderer.setMap(null)
-          },
-        })
-        return
-      }
-      if (status !== google.maps.DirectionsStatus.REQUEST_DENIED) {
-        reject(new Error(status || "NO_ROUTE"))
-        return
-      }
-      void RoutesApi.computeRoutes({
-        origin,
-        destination,
-        intermediates: waypoints.map(stop => ({ location: stop.address })),
-        optimizeWaypointOrder: waypoints.length > 1,
-        travelMode: google.maps.TravelMode.DRIVING,
-        routingPreference: "TRAFFIC_AWARE",
-        region: "CA",
-        fields: ["path", "distanceMeters", "durationMillis", "legs", "optimizedIntermediateWaypointIndices", "viewport"],
-      }).then(({ routes }) => {
-        const fallback = routes?.[0]
-        const legs = fallback?.legs ?? []
-        if (!fallback || !legs.length || legs.some(leg => !leg.startLocation || !leg.endLocation)) {
-          reject(new Error("NO_ROUTE"))
-          return
-        }
-        resolve({
-          legs: legs.map(leg => ({ distanceMeters: leg.distanceMeters ?? 0, durationSeconds: (leg.durationMillis ?? 0) / 1000, start: new google.maps.LatLng(leg.startLocation!.toJSON()), end: new google.maps.LatLng(leg.endLocation!.toJSON()) })),
-          waypointOrder: fallback.optimizedIntermediateWaypointIndices ?? waypoints.map((_, index) => index),
-          draw: (map, color) => {
-            const polylines = fallback.createPolylines({ polylineOptions: { strokeColor: color, strokeOpacity: 0.9, strokeWeight: 6 } })
-            polylines.forEach(polyline => polyline.setMap(map))
-            return () => polylines.forEach(polyline => polyline.setMap(null))
-          },
-        })
-      }).catch(reject)
-    })
-  })
-}
-
-function getOrderedStops(points: RouteStop[], result: ComputedRoute) {
-  return result.waypointOrder.map(index => points[index]).filter((point): point is RouteStop => Boolean(point))
-}
-
-function routeTotals(result: ComputedRoute) {
-  return result.legs.reduce((totals, leg) => ({
-    distanceMeters: totals.distanceMeters + leg.distanceMeters,
-    durationSeconds: totals.durationSeconds + leg.durationSeconds,
-  }), { distanceMeters: 0, durationSeconds: 0 })
-}
-
-export function DispatchRouteMap({ bookings, requestId, labels, onOptimized, onBusyChange, onStartTrip }: Props) {
-  const [mapReady, setMapReady] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [orderedStops, setOrderedStops] = useState<RouteStop[]>([])
-  const [metrics, setMetrics] = useState<{ distanceKm: number; durationMinutes: number } | null>(null)
-  const mapElement = useRef<HTMLDivElement>(null)
-  const map = useRef<google.maps.Map | null>(null)
-  const renderers = useRef<google.maps.DirectionsRenderer[]>([])
-  const markers = useRef<google.maps.Marker[]>([])
+export function DispatchRouteMap({ bookings, language, requestId, labels, onOptimized, onBusyChange, onStartTrip }: Props) {
+  const t = COPY[language]
   const onOptimizedRef = useRef(onOptimized)
   const onBusyChangeRef = useRef(onBusyChange)
-  const bookingSignature = bookings.map(booking => [booking.id, booking.date, booking.time, booking.pickup, booking.dropoff, booking.service, booking.customerName].join("~")).join("||")
+  const onStartTripRef = useRef(onStartTrip)
   onOptimizedRef.current = onOptimized
   onBusyChangeRef.current = onBusyChange
+  onStartTripRef.current = onStartTrip
+  const bookingSignature = bookings.map(item => `${item.id}:${item.date}:${item.time}:${item.pickup}:${item.dropoff}`).join("|")
+  const [origin, setOrigin] = useState(DEFAULT_ADDRESS)
+  const [stops, setStops] = useState<Stop[]>([])
+  const [routeReady, setRouteReady] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    let timer = 0
-    let attempts = 0
-    const routeCleanups: (() => void)[] = []
-    const routeMarkers: google.maps.Marker[] = []
-    const key = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
-
-    const fail = (message: string) => {
+    onBusyChangeRef.current(false)
+    void getDeviceLocation().then(location => {
       if (cancelled) return
-      setError(message)
-      setLoading(false)
-      onBusyChangeRef.current(false)
-    }
-
-    if (!key) {
-      fail(labels.mapUnavailable)
-      return () => { cancelled = true }
-    }
-
-    setMapReady(false)
-    setLoading(true)
-    setError(null)
-    setOrderedStops([])
-    setMetrics(null)
-    onBusyChangeRef.current(true)
-
-    const loadAndOptimize = async () => {
-      if (cancelled || !mapElement.current) return
+      setOrigin(location)
+      const available = [...bookings].filter(item => item.status === "confirmed" || item.status === "in_progress").sort((a, b) => a.time.localeCompare(b.time))
+      const nextStops = available.flatMap(booking => {
+        const rawPickup = booking.pickup.trim()
+        const rawDropoff = booking.dropoff.trim()
+        const pickup = !rawPickup || GENERIC_ADDRESS.test(rawPickup) ? location : rawPickup
+        const dropoff = !rawDropoff || GENERIC_ADDRESS.test(rawDropoff) ? DEFAULT_ADDRESS : rawDropoff
+        return [
+          { id: `${booking.id}:pickup`, bookingId: booking.id, customer: booking.customerName, kind: "pickup" as const, address: pickup },
+          { id: `${booking.id}:delivery`, bookingId: booking.id, customer: booking.customerName, kind: "delivery" as const, address: dropoff },
+        ]
+      })
+      let ordered = nextStops
       try {
-        const [mapsLibrary, routesLibrary, markerLibrary] = await Promise.all([
-          window.google.maps.importLibrary("maps") as Promise<google.maps.MapsLibrary>,
-          window.google.maps.importLibrary("routes") as Promise<google.maps.RoutesLibrary>,
-          window.google.maps.importLibrary("marker") as Promise<google.maps.MarkerLibrary>,
-        ])
-        if (cancelled || !mapElement.current) return
-
-        const mapInstance = new mapsLibrary.Map(mapElement.current, {
-          center: mapCenter,
-          zoom: 11,
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: false,
-          clickableIcons: false,
-          gestureHandling: "greedy",
-        })
-        map.current = mapInstance
-        setMapReady(true)
-        const service = new routesLibrary.DirectionsService()
-        const origin = await vehicleOrigin()
-        if (cancelled) return
-
-        const sourceBookings = [...bookings].sort((left, right) => left.time.localeCompare(right.time))
-        const pickupBookings = [...sourceBookings].sort((left, right) => Number(right.service === "shop") - Number(left.service === "shop"))
-        const pickupStops = makeStops(pickupBookings, "pickup", origin)
-        const deliveryStops = makeStops(sourceBookings, "delivery", DEFAULT_ROUTE_ADDRESS)
-        if (!pickupStops.length || !deliveryStops.length) throw new Error("MISSING_ROUTE_STOPS")
-        if (pickupStops.length > MAX_WAYPOINTS_PER_REQUEST + 1 || deliveryStops.length > MAX_WAYPOINTS_PER_REQUEST + 1) throw new Error("MAX_WAYPOINTS_EXCEEDED")
-
-        const lastPickup = pickupStops[pickupStops.length - 1]
-        const pickupResult = await requestDirections(service, routesLibrary.Route, origin, lastPickup.address, pickupStops.slice(0, -1))
-        if (cancelled) return
-        const orderedPickups = [...getOrderedStops(pickupStops.slice(0, -1), pickupResult), lastPickup]
-        routeCleanups.push(pickupResult.draw(mapInstance, "#007e6b"))
-
-        const lastDelivery = deliveryStops[deliveryStops.length - 1]
-        const deliveryIntermediates = deliveryStops.slice(0, -1)
-        const deliveryResult = await requestDirections(service, routesLibrary.Route, lastPickup.address, lastDelivery.address, deliveryIntermediates)
-        if (cancelled) return
-        const orderedDeliveries = [...getOrderedStops(deliveryIntermediates, deliveryResult), lastDelivery]
-        routeCleanups.push(deliveryResult.draw(mapInstance, "#1877f2"))
-
-        const originStop: RouteStop = { address: origin, kind: "origin", bookingIds: [], customers: [] }
-        const allStops = [originStop, ...orderedPickups, ...orderedDeliveries]
-        const bounds = new google.maps.LatLngBounds()
-        const pickupLegs = pickupResult.legs
-        const deliveryLegs = deliveryResult.legs
-        const coordinates: google.maps.LatLng[] = []
-        if (pickupLegs.length) {
-          coordinates.push(pickupLegs[0].start)
-          pickupLegs.forEach(leg => coordinates.push(leg.end))
+        const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "null") as { signature?: string; ids?: string[] } | null
+        if (stored?.signature === bookingSignature && Array.isArray(stored.ids)) {
+          ordered = [...nextStops].sort((a, b) => {
+            const ai = stored.ids!.indexOf(a.id)
+            const bi = stored.ids!.indexOf(b.id)
+            return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi)
+          })
         }
-        deliveryLegs.forEach(leg => coordinates.push(leg.end))
-        if (coordinates.length !== allStops.length) throw new Error("ROUTE_STOPS_MISMATCH")
+      } catch { /* Ignore invalid local route order and use the time-sorted bookings. */ }
+      setStops(ordered)
+      setRouteReady(true)
+      onOptimizedRef.current({ stopCount: ordered.length, bookingIds: [...new Set(ordered.map(stop => stop.bookingId))] })
+    })
+    return () => { cancelled = true }
+  }, [bookingSignature, requestId])
 
-        allStops.forEach((stop, index) => {
-          const position = coordinates[index]
-          bounds.extend(position)
-          routeMarkers.push(new markerLibrary.Marker({
-            map: mapInstance,
-            position,
-            title: `${index + 1}. ${stop.kind === "origin" ? labels.routeStart : stop.kind === "pickup" ? labels.pickup : labels.delivery}: ${stop.address}`,
-            label: { text: String(index + 1), color: "#ffffff", fontWeight: "700" },
-            icon: { path: window.google.maps.SymbolPath.CIRCLE, scale: 12, fillColor: stop.kind === "origin" ? "#4285f4" : stop.kind === "pickup" ? "#007e6b" : "#1877f2", fillOpacity: 1, strokeColor: "#ffffff", strokeWeight: 3 },
-            zIndex: index + 1,
-          }))
-        })
-        renderers.current = []
-        markers.current = routeMarkers
-        if (!bounds.isEmpty()) mapInstance.fitBounds(bounds, 48)
+  const legUrls = useMemo(() => stops.map((stop, index) => mapsUrl(index === 0 ? origin : stops[index - 1].address, stop.address)), [origin, stops])
+  const fullRouteUrl = stops.length ? mapsUrl(origin, stops[stops.length - 1].address, stops.slice(0, -1).map(stop => stop.address)) : ""
+  const confirmedBookings = bookings.filter(item => item.status === "confirmed")
 
-        const pickupTotals = routeTotals(pickupResult)
-        const deliveryTotals = routeTotals(deliveryResult)
-        const summary = {
-          distanceKm: (pickupTotals.distanceMeters + deliveryTotals.distanceMeters) / 1000,
-          durationMinutes: (pickupTotals.durationSeconds + deliveryTotals.durationSeconds) / 60,
-          stopCount: allStops.length,
-          bookingIds: [...new Set([...orderedPickups, ...orderedDeliveries].flatMap(stop => stop.bookingIds))],
-        }
-        setOrderedStops(allStops)
-        setMetrics({ distanceKm: summary.distanceKm, durationMinutes: summary.durationMinutes })
-        setLoading(false)
-        onBusyChangeRef.current(false)
-        onOptimizedRef.current(summary)
-      } catch (cause) {
-        if (!cancelled) {
-          const detail = cause instanceof Error ? cause.message : ""
-          fail(detail === "MAX_WAYPOINTS_EXCEEDED" ? labels.waypointsLimit : labels.routeUnavailable)
-        }
-      }
-    }
+  const moveStop = (index: number, offset: -1 | 1) => {
+    const destination = index + offset
+    if (destination < 0 || destination >= stops.length) return
+    const reordered = [...stops]
+    ;[reordered[index], reordered[destination]] = [reordered[destination], reordered[index]]
+    setStops(reordered)
+    setRouteReady(false)
+  }
 
-    const initialize = () => {
-      if (cancelled) return
-      if (typeof window.google?.maps?.importLibrary === "function") {
-        void loadAndOptimize()
-        return
-      }
-      attempts += 1
-      if (attempts > 100) {
-        fail(labels.mapUnavailable)
-        return
-      }
-      timer = window.setTimeout(initialize, 80)
-    }
-
-    if (!document.querySelector<HTMLScriptElement>(`script[data-google-maps="true"]`)) {
-      const script = document.createElement("script")
-      script.dataset.googleMaps = "true"
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&libraries=places&loading=async`
-      script.async = true
-      script.defer = true
-      script.onerror = () => fail(labels.mapUnavailable)
-      document.head.appendChild(script)
-    }
-    initialize()
-
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-      routeCleanups.forEach(cleanup => cleanup())
-      routeMarkers.forEach(marker => marker.setMap(null))
-      renderers.current = []
-      map.current = null
-      markers.current = []
-      onBusyChangeRef.current(false)
-    }
-  }, [bookingSignature, requestId, labels.delivery, labels.mapUnavailable, labels.pickup, labels.routeStart, labels.routeUnavailable, labels.waypointsLimit])
-
-  const segmentLinks = orderedStops.length > 1 ? mapsSegments(orderedStops) : []
-  const formatDuration = (minutes: number) => minutes >= 60 ? `${Math.floor(minutes / 60)} h ${Math.round(minutes % 60)} min` : `${Math.round(minutes)} min`
-  const canStartTrip = bookings.some(booking => booking.status === "confirmed")
+  const saveRoute = () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ signature: bookingSignature, ids: stops.map(stop => stop.id) }))
+    setRouteReady(true)
+    onOptimizedRef.current({ stopCount: stops.length, bookingIds: [...new Set(stops.map(stop => stop.bookingId))] })
+  }
 
   return <section className="dispatch-route-optimizer" aria-labelledby="dispatch-route-title">
-    <div className="dispatch-route-heading"><div><span className="section-kicker">{labels.routeStart}</span><h3 id="dispatch-route-title">{labels.mapTitle}</h3></div>{metrics && <div className="dispatch-route-metrics" aria-live="polite"><strong>{metrics.distanceKm.toFixed(1)} km</strong><span>{formatDuration(metrics.durationMinutes)}</span></div>}</div>
-    <div className="dispatch-route-map-wrap">
-      <div ref={mapElement} className={`dispatch-route-map${mapReady ? " ready" : ""}`} role="application" aria-label={labels.mapTitle}/>
-      {loading && <div className="dispatch-route-map-message" role="status"><span className="dispatch-route-spinner"/>{labels.loading}</div>}
-      {error && <div className="dispatch-route-map-message error" role="alert"><MapPin size={17}/>{error}</div>}
-    </div>
-    {orderedStops.length > 0 && <>
-      <div className="dispatch-route-list-head"><strong>{orderedStops.length} {labels.routeStops}</strong><div className="dispatch-route-links">
-        {segmentLinks.slice(0, 1).map(url => <a key={url} className="calendar-route-link" href={url} target="_blank" rel="noreferrer"><Navigation size={14}/>{labels.openRoute}<ExternalLink size={12}/></a>)}
-        {segmentLinks.slice(1).map((url, index) => <a key={url} className="calendar-route-link secondary" href={url} target="_blank" rel="noreferrer"><Navigation size={13}/>{labels.continueRoute} · {labels.segment} {index + 2}<ExternalLink size={12}/></a>)}
-        {canStartTrip && <button type="button" className="calendar-route-link start-route-button" onClick={() => onStartTrip(bookings)}><Navigation size={14}/>{labels.startRoute}</button>}
-      </div></div>
-      <ol className="dispatch-route-stops">{orderedStops.map((stop, index) => <li key={`${stop.kind}-${stop.address}-${index}`}><span className={`dispatch-route-number ${stop.kind === "origin" ? "pickup" : stop.kind}`}>{index + 1}</span><span className="dispatch-route-stop-copy"><strong>{stop.kind === "origin" ? labels.routeStart : stop.kind === "pickup" ? labels.pickup : labels.delivery}</strong><span>{stop.address}</span>{stop.customers.length > 0 && <small>{stop.customers.join(", ")}</small>}</span></li>)}</ol>
+    <div className="dispatch-route-heading"><div><span className="section-kicker">{labels.routeStart}</span><h3 id="dispatch-route-title">{labels.mapTitle}</h3><p>{t.gps}</p></div><div className="dispatch-route-metrics"><strong>{stops.length} {t.stops}</strong><span>{t.origin}: {origin}</span></div></div>
+    {stops.length === 0 ? <p className="dispatch-route-map-message">{t.empty}</p> : <>
+      <div className="dispatch-route-links">
+        {fullRouteUrl && <a className="calendar-route-link" href={fullRouteUrl} target="_blank" rel="noreferrer"><Navigation size={14}/>{t.openFull}</a>}
+        {confirmedBookings.length > 0 && <button type="button" className="calendar-route-link start-route-button" onClick={() => onStartTripRef.current(confirmedBookings)}><Route size={14}/>{t.start}</button>}
+      </div>
+      <ol className="dispatch-route-stops">{stops.map((stop, index) => <li key={stop.id}>
+        <span className={`dispatch-route-number ${stop.kind}`}>{index + 1}</span>
+        <span className="dispatch-route-stop-copy"><strong>{t.stop} {index + 1} · {stop.kind === "pickup" ? labels.pickup : labels.delivery}</strong><span>{stop.address}</span>{stop.customer && <small>{stop.customer}</small>}
+          <span className="dispatch-route-leg"><strong>{t.leg} {index + 1}</strong> · {index === 0 ? origin : stops[index - 1].address} → {stop.address}</span>
+          <a className="calendar-route-link" href={legUrls[index]} target="_blank" rel="noreferrer"><Navigation size={14}/>{t.open}</a>
+        </span>
+        <span className="dispatch-route-reorder"><button type="button" aria-label={`${t.stop} ${index + 1}: move up`} disabled={index === 0} onClick={() => moveStop(index, -1)}><ArrowUp size={14}/></button><button type="button" aria-label={`${t.stop} ${index + 1}: move down`} disabled={index === stops.length - 1} onClick={() => moveStop(index, 1)}><ArrowDown size={14}/></button></span>
+      </li>)}</ol>
+      <button type="button" className="button-primary" onClick={saveRoute}><Route size={14}/>{t.update}</button>{routeReady && <p className="calendar-move-success" role="status">{labels.optimized}</p>}
     </>}
   </section>
 }

@@ -31,11 +31,10 @@ export async function sendTwilioSms({ to, body }: TwilioMessage): Promise<string
   })
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { message?: unknown; code?: unknown } | null
-    const message = typeof payload?.message === "string" && payload.message.trim()
-      ? payload.message.trim().slice(0, 300)
+    const message = typeof payload?.message === "string" && payload.message.length > 0
+      ? payload.message
       : `Twilio returned HTTP ${response.status}.`
-    const code = typeof payload?.code === "number" ? ` (Twilio ${payload.code})` : ""
-    throw new TwilioSmsError(`${message}${code}`, typeof payload?.code === "number" ? payload.code : null)
+    throw new TwilioSmsError(message, typeof payload?.code === "number" ? payload.code : null)
   }
 
   const payload = await response.json().catch(() => null) as { sid?: unknown } | null

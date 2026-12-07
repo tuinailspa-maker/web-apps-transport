@@ -69,16 +69,22 @@ export async function POST(request: Request) {
     const fee = ((feeCents as number) / 100).toFixed(2)
     const customerMessage = `[Kia Carnival Ride & Shopping] Booking ${bookingId.slice(0, 8).toUpperCase()} received: ${(requestType as string).trim()}. ${date} at ${time}. Pickup: ${(pickup as string).trim()}. Drop-off: ${(dropoff as string).trim()}. Estimated service fee: CAD $${fee}. We will confirm shortly.`
     const driverMessage = `[Kia Carnival Ride & Shopping] NEW BOOKING ${bookingId.slice(0, 8).toUpperCase()} · ${(customerName as string).trim()} · ${customerPhone} · ${date} ${time} · ${(pickup as string).trim()} → ${(dropoff as string).trim()} · ${service} · CAD $${fee}`
-    const results = await Promise.allSettled([
-      sendTwilioSms({ to: customerPhone, body: customerMessage }),
-      sendTwilioSms({ to: settings.phone, body: driverMessage }),
-    ])
-    const failedResult = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
-    if (failedResult) {
-      if (failedResult.reason instanceof TwilioSmsError) {
-        return NextResponse.json({ error: failedResult.reason.message, code: failedResult.reason.code }, { status: 502 })
-      }
-      return NextResponse.json({ error: "One or more booking notifications could not be sent." }, { status: 502 })
+    const notifications = [
+      { recipient: "customer" as const, to: customerPhone, body: customerMessage },
+      { recipient: "driver" as const, to: settings.phone, body: driverMessage },
+    ]
+    const results = await Promise.allSettled(notifications.map(({ to, body }) => sendTwilioSms({ to, body })))
+    const failures = results.flatMap((result, index) => {
+      if (result.status !== "rejected") return []
+      const reason = result.reason
+      return [{
+        recipient: notifications[index].recipient,
+        error: reason instanceof TwilioSmsError ? reason.message : "SMS notification could not be sent. Please try again later.",
+        code: reason instanceof TwilioSmsError ? reason.code : null,
+      }]
+    })
+    if (failures.length > 0) {
+      return NextResponse.json({ error: failures[0].error, code: failures[0].code, failures }, { status: 502 })
     }
     return NextResponse.json({ ok: true })
   } catch (error) {

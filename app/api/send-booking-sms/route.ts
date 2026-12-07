@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { bookingTracking, smsDispatches } from "@/lib/db/schema"
-import { consumeRateLimit, hashCustomerPhone, isSameOrigin, verifyDispatchSession } from "@/lib/dispatch-security"
+import { consumeRateLimit, hashCustomerPhoneLastTen, isSameOrigin, verifyDispatchSession } from "@/lib/dispatch-security"
 import { normalizePhoneNumber } from "@/lib/sms-phone"
 import { sendTwilioSms, TwilioSmsError } from "@/lib/twilio-sms"
 import { getDriverAlertPhone } from "@/lib/driver-alert-settings"
@@ -70,10 +70,10 @@ export async function POST(request: Request) {
     if (bookingData.id !== bookingId || bookingData.status !== "pending" || normalizePhoneNumber(bookingData.customerPhone) !== customerPhone) {
       return NextResponse.json({ error: "The booking details could not be verified." }, { status: 400 })
     }
-    const phoneHash = hashCustomerPhone(customerPhone)
+    const phoneHash = hashCustomerPhoneLastTen(customerPhone)
     if (!phoneHash) return NextResponse.json({ error: "Booking tracking is temporarily unavailable." }, { status: 503 })
     const allowedBookingFields = [
-      "id", "createdAt", "status", "service", "requestType", "customerName", "customerPhone", "pickup", "dropoff", "date", "time", "routeType", "shoppingList", "customerNote", "budget", "subtotal", "promoCode", "promoDiscount", "driverPromotion", "driverPromoDiscount", "preDriverPromoSubtotal", "gst", "qst", "tipRate", "tipAmount", "cashDue", "actualItemTotal", "upfrontItemBudgetReceived", "upfrontItemBudgetConfirmed", "receiptNote", "finalDeliveryBill", "guarantee", "holdStatus", "holdAmount", "salonDepositAmount", "salonDepositReceived", "salonDepositConfirmed", "salonReceiptIssued", "salonReceiptIssuedAt", "paymentIntentId", "driverNote", "assignedDriver", "assistantSupport", "estimatedDurationMin", "estimatedTravelMin", "shoppingDurationMin", "loadingDurationMin", "bufferMin", "estimatedDistanceKm", "dispatchStatus",
+      "id", "code", "createdAt", "status", "service", "requestType", "customerName", "customerPhone", "pickup", "dropoff", "date", "time", "routeType", "shoppingList", "customerNote", "budget", "subtotal", "promoCode", "promoDiscount", "driverPromotion", "driverPromoDiscount", "preDriverPromoSubtotal", "gst", "qst", "tipRate", "tipAmount", "cashDue", "actualItemTotal", "upfrontItemBudgetReceived", "upfrontItemBudgetConfirmed", "receiptNote", "finalDeliveryBill", "guarantee", "holdStatus", "holdAmount", "salonDepositAmount", "salonDepositReceived", "salonDepositConfirmed", "salonReceiptIssued", "salonReceiptIssuedAt", "paymentIntentId", "driverNote", "assignedDriver", "assistantSupport", "estimatedDurationMin", "estimatedTravelMin", "shoppingDurationMin", "loadingDurationMin", "bufferMin", "estimatedDistanceKm", "dispatchStatus",
     ]
     const trackingData = Object.fromEntries(allowedBookingFields.flatMap(key => {
       const value = bookingData[key]

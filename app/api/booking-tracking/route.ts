@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { and, eq, sql } from "drizzle-orm"
+import { and, eq, inArray, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookingTracking } from "@/lib/db/schema"
 import { consumeRateLimit, hashCustomerPhone, isSameOrigin, verifyDispatchSession } from "@/lib/dispatch-security"
@@ -13,7 +13,7 @@ const writableFields = new Set([
 ])
 
 function bookingKey(value: string | null) {
-  const cleaned = (value ?? "").replace(/^#+/, "").trim().toUpperCase()
+  const cleaned = (value ?? "").trim().replace(/^#+/, "").trim().toUpperCase()
   return /^[A-Z0-9-]{7,64}$/.test(cleaned) ? cleaned : null
 }
 
@@ -81,17 +81,20 @@ export async function POST(request: Request) {
   const key = bookingKey(typeof input.booking === "string" ? input.booking : null)
   const phone = normalizePhoneNumber(input.phone)
   if (!key || !phone) return NextResponse.json({ error: "No booking matched those details." }, { status: 404 })
-  const phoneHash = hashCustomerPhone(phone)
-  if (!phoneHash) return NextResponse.json({ error: "Booking lookup is temporarily unavailable." }, { status: 503 })
+  const phoneHashes = [hashCustomerPhone(phone), hashCustomerPhone(phone.replace(/\D/g, "").slice(-10))].filter((hash): hash is string => Boolean(hash))
+  if (!phoneHashes.length) return NextResponse.json({ error: "Booking lookup is temporarily unavailable." }, { status: 503 })
   const [ipAllowed, phoneAllowed] = await Promise.all([
     consumeRateLimit(request, "booking-tracking-ip", 120, 60),
-    consumeRateLimit(request, "booking-tracking-phone", 30, 60, `phone:${phoneHash}`),
+    consumeRateLimit(request, "booking-tracking-phone", 30, 60, `phone:${phoneHashes.at(-1)}`),
   ])
   if (!ipAllowed || !phoneAllowed) return NextResponse.json({ error: "Too many status checks. Please try again shortly." }, { status: 429 })
 
   const matches = await db.select().from(bookingTracking).where(and(
-    sql`${bookingTracking.bookingId}::text ILIKE ${`${key}%`}`,
-    eq(bookingTracking.phoneHash, phoneHash),
+    or(
+      sql`${bookingTracking.bookingId}::text ILIKE ${`${key}%`}`,
+      sql`upper(coalesce(${bookingTracking.trackingData}->>'code', '')) = ${key}`,
+    ),
+    inArray(bookingTracking.phoneHash, phoneHashes),
   )).limit(2)
   if (matches.length !== 1) return NextResponse.json({ error: "No booking matched those details." }, { status: 404 })
 

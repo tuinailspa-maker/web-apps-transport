@@ -45,7 +45,7 @@ async function fetchBooking([, bookingId, phone]: [string, string, string]): Pro
 }
 
 function cleanBookingId(value: string) {
-  return value.replace(/^#+/, "").trim().toUpperCase()
+  return value.trim().replace(/^#+/, "").trim().toUpperCase()
 }
 
 export function BookingTracker({ language }: { language: Language }) {

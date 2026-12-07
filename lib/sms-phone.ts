@@ -1,7 +1,7 @@
 export function normalizePhoneNumber(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 40) return null
   const trimmed = value.trim()
-  const compact = trimmed.replace(/[\s().-]/g, "")
+  const compact = trimmed.replace(/[\s().\/-]/g, "")
   if (!/^\+?\d+$/.test(compact)) return null
   if (compact.startsWith("+")) {
     return /^\+[1-9]\d{7,14}$/.test(compact) ? compact : null

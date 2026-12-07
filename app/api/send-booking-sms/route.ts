@@ -1,10 +1,10 @@
-import { eq } from "drizzle-orm"
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { smsDispatches, smsDispatchSettings } from "@/lib/db/schema"
+import { smsDispatches } from "@/lib/db/schema"
 import { consumeRateLimit, isSameOrigin, verifyDispatchSession } from "@/lib/dispatch-security"
 import { normalizePhoneNumber } from "@/lib/sms-phone"
-import { sendTwilioSms } from "@/lib/twilio-sms"
+import { sendTwilioSms, TwilioSmsError } from "@/lib/twilio-sms"
+import { getDriverAlertPhone } from "@/lib/driver-alert-settings"
 
 export const runtime = "nodejs"
 
@@ -29,8 +29,8 @@ export async function POST(request: Request) {
     if (input.kind === "test") {
       if (!verifyDispatchSession(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 })
       if (!await consumeRateLimit(request, "dispatch-test-sms", 3, 3_600)) return NextResponse.json({ error: "Too many test messages. Try again later." }, { status: 429 })
-      const [settings] = await db.select({ phone: smsDispatchSettings.driverAlertPhone }).from(smsDispatchSettings).where(eq(smsDispatchSettings.id, 1)).limit(1)
-      if (!settings?.phone) return NextResponse.json({ error: "Save a driver alert phone number first." }, { status: 409 })
+      const settings = await getDriverAlertPhone()
+      if (!settings.phone) return NextResponse.json({ error: "Save a driver alert phone number first." }, { status: 409 })
       await sendTwilioSms({ to: settings.phone, body: "[Kia Carnival Ride & Shopping] Test notification from dispatch. Driver SMS alerts are configured." })
       return NextResponse.json({ ok: true })
     }
@@ -61,8 +61,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "SMS booking limit reached. Please contact the driver directly." }, { status: 429 })
     }
 
-    const [settings] = await db.select({ phone: smsDispatchSettings.driverAlertPhone }).from(smsDispatchSettings).where(eq(smsDispatchSettings.id, 1)).limit(1)
-    if (!settings?.phone) return NextResponse.json({ error: "Driver SMS alerts have not been configured." }, { status: 503 })
+    const settings = await getDriverAlertPhone()
+    if (!settings.phone) return NextResponse.json({ error: "Driver SMS alerts have not been configured." }, { status: 503 })
 
     const [claim] = await db.insert(smsDispatches).values({ bookingId }).onConflictDoNothing().returning({ bookingId: smsDispatches.bookingId })
     if (!claim) return NextResponse.json({ ok: true, duplicate: true })
@@ -74,11 +74,16 @@ export async function POST(request: Request) {
       sendTwilioSms({ to: customerPhone, body: customerMessage }),
       sendTwilioSms({ to: settings.phone, body: driverMessage }),
     ])
-    if (results.some(result => result.status === "rejected")) {
-      return NextResponse.json({ error: "One or more booking notifications could not be sent." }, { status: 502 })
+    const failedResult = results.find((result): result is PromiseRejectedResult => result.status === "rejected")
+    if (failedResult) {
+      const message = failedResult.reason instanceof TwilioSmsError
+        ? failedResult.reason.message
+        : "One or more booking notifications could not be sent."
+      return NextResponse.json({ error: message }, { status: 502 })
     }
     return NextResponse.json({ ok: true })
-  } catch {
+  } catch (error) {
+    if (error instanceof TwilioSmsError) return NextResponse.json({ error: error.message }, { status: 502 })
     return NextResponse.json({ error: "SMS notifications are temporarily unavailable." }, { status: 503 })
   }
 }

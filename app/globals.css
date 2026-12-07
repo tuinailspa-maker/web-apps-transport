@@ -608,8 +608,22 @@ main { max-width: none; margin: 0; padding: 0; }
   .dispatch-release-note { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; padding: 12px; color: #172b34; background: #f2f5f3; border: 1px solid #77858a; border-radius: 9px; font-size: 11px; line-height: 1.5; }
 .dispatch-release-note.pending { border-color: #00a88f; }
 .dispatch-release-note svg { flex: none; margin-top: 1px; }
-.dispatch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.dispatch-actions .button-primary { min-height: 39px; font-size: 11px; }
+  .dispatch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .dispatch-actions .button-primary { min-height: 39px; font-size: 11px; }
+  .dispatch-trip-flow, .dispatch-bill-review { display: grid; gap: 12px; margin-top: 14px; padding: 14px; border: 1px solid #dce4e3; border-radius: 12px; background: #f3f7f6; }
+  .dispatch-trip-flow-heading, .dispatch-trip-flow-heading > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .dispatch-trip-flow-heading > div { justify-content: flex-start; color: #172b34; }
+  .dispatch-trip-flow-heading > span { color: #52666b; font-size: 12px; }
+  .dispatch-maps-link { width: fit-content; text-decoration: none; }
+  .dispatch-trip-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .dispatch-trip-steps li { display: flex; align-items: center; gap: 9px; color: #52666b; font-size: 12px; }
+  .dispatch-trip-steps li > span { display: grid; place-items: center; width: 23px; height: 23px; border: 1px solid #d2ddda; border-radius: 50%; }
+  .dispatch-trip-steps li.is-current { color: #007e6b; font-weight: 700; }
+  .dispatch-trip-steps li.is-done > span { color: #ffffff; background: #007e6b; border-color: #007e6b; }
+  .dispatch-bill-review .settlement-summary { margin: 0; }
+  .bill-actual-total { display: grid; gap: 6px; color: #52666b; font-size: 12px; }
+  .bill-actual-total input { min-height: 40px; padding: 9px 11px; border: 1px solid #d2ddda; border-radius: 8px; background: #ffffff; color: #172b34; }
+  .dispatch-payment-method { margin: 0; color: #52666b; font-size: 12px; }
 .dispatch-test-sms { display: grid; justify-items: start; gap: 6px; min-width: 0; }
 .dispatch-test-sms-result { margin: 0; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
 .dispatch-test-sms .dispatch-footnote, .dispatch-test-sms .form-error { margin: 0; }

@@ -16,31 +16,20 @@ type Props = {
   onStartTrip: (bookings: StoredBooking[]) => void
 }
 
-const DEFAULT_ADDRESS = "1570 Rue Saint-Timothée, Montréal, QC H2L 3N9"
+const DEFAULT_ADDRESS = "1472 Rue Saint-Timothée, Montréal, QC H2L 3N9"
 const GENERIC_ADDRESS = /^(me|my location|current location|your location|my address|current position)$/i
 const STORAGE_KEY = "youber-batch-route-order-v2"
 
-const COPY: Record<Language, { pickup: string; delivery: string; origin: string; open: string; openFull: string; update: string; stop: string; stops: string; leg: string; start: string; empty: string; gps: string }> = {
-  EN: { pickup: "Pickup / store", delivery: "Delivery", origin: "Current location", open: "Open Google Maps (iPhone)", openFull: "Open full route in Google Maps", update: "Update route", stop: "Stop", stops: "stops", leg: "Leg", start: "Start route", empty: "No confirmed or in-progress bookings for this day.", gps: "GPS location or Montreal default" },
-  FR: { pickup: "Prise en charge / magasin", delivery: "Livraison", origin: "Position actuelle", open: "Ouvrir Google Maps (iPhone)", openFull: "Ouvrir le trajet complet dans Google Maps", update: "Mettre à jour l’itinéraire", stop: "Arrêt", stops: "arrêts", leg: "Étape", start: "Démarrer le trajet", empty: "Aucune réservation confirmée ou en cours pour cette journée.", gps: "Position GPS ou adresse par défaut à Montréal" },
-  VI: { pickup: "Điểm đón / cửa hàng", delivery: "Điểm giao", origin: "Vị trí hiện tại", open: "Mở Google Maps (iPhone)", openFull: "Mở toàn tuyến trong Google Maps", update: "Cập nhật lộ trình", stop: "Điểm dừng", stops: "điểm dừng", leg: "Chặng", start: "Bắt đầu lộ trình", empty: "Không có đơn đã xác nhận hoặc đang thực hiện trong ngày này.", gps: "Vị trí GPS hoặc địa chỉ mặc định Montreal" },
+const COPY: Record<Language, { pickup: string; delivery: string; origin: string; homeStart: string; open: string; openFull: string; update: string; stop: string; stops: string; leg: string; start: string; empty: string }> = {
+  EN: { pickup: "Pickup / store", delivery: "Delivery", origin: "Driver home", homeStart: "STARTS AT DRIVER HOME", open: "Open Google Maps (iPhone)", openFull: "Open full route in Google Maps", update: "Update route", stop: "Stop", stops: "stops", leg: "Leg", start: "Start route", empty: "No confirmed or in-progress bookings for this day." },
+  FR: { pickup: "Prise en charge / magasin", delivery: "Livraison", origin: "Domicile du chauffeur", homeStart: "DÉPART DU DOMICILE DU CHAUFFEUR", open: "Ouvrir Google Maps (iPhone)", openFull: "Ouvrir le trajet complet dans Google Maps", update: "Mettre à jour l’itinéraire", stop: "Arrêt", stops: "arrêts", leg: "Étape", start: "Démarrer le trajet", empty: "Aucune réservation confirmée ou en cours pour cette journée." },
+  VI: { pickup: "Điểm đón / cửa hàng", delivery: "Điểm giao", origin: "Nhà tài xế", homeStart: "BẮT ĐẦU TẠI NHÀ TÀI XẾ", open: "Mở Google Maps (iPhone)", openFull: "Mở toàn tuyến trong Google Maps", update: "Cập nhật lộ trình", stop: "Điểm dừng", stops: "điểm dừng", leg: "Chặng", start: "Bắt đầu lộ trình", empty: "Không có đơn đã xác nhận hoặc đang thực hiện trong ngày này." },
 }
 
 function mapsUrl(origin: string, destination: string, waypoints: string[] = []) {
   const params = new URLSearchParams({ api: "1", origin, destination, travelmode: "driving" })
   if (waypoints.length) params.set("waypoints", waypoints.join("|"))
   return `https://www.google.com/maps/dir/?${params.toString()}`
-}
-
-function getDeviceLocation(): Promise<string> {
-  return new Promise(resolve => {
-    if (!navigator.geolocation) return resolve(DEFAULT_ADDRESS)
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => resolve(`${coords.latitude},${coords.longitude}`),
-      () => resolve(DEFAULT_ADDRESS),
-      { enableHighAccuracy: false, timeout: 2500, maximumAge: 120_000 },
-    )
-  })
 }
 
 export function DispatchRouteMap({ bookings, language, requestId, labels, onOptimized, onBusyChange, onStartTrip }: Props) {
@@ -51,48 +40,41 @@ export function DispatchRouteMap({ bookings, language, requestId, labels, onOpti
   onOptimizedRef.current = onOptimized
   onBusyChangeRef.current = onBusyChange
   onStartTripRef.current = onStartTrip
-  const bookingSignature = bookings.map(item => `${item.id}:${item.date}:${item.time}:${item.pickup}:${item.dropoff}`).join("|")
-  const [origin, setOrigin] = useState(DEFAULT_ADDRESS)
+  const bookingSignature = bookings.map(item => `${item.id}:${item.date}:${item.time}:${item.pickup}:${item.dropoff}:${item.status}:${item.customerName}`).join("|")
   const [stops, setStops] = useState<Stop[]>([])
   const [routeReady, setRouteReady] = useState(false)
 
   useEffect(() => {
-    let cancelled = false
     onBusyChangeRef.current(false)
-    void getDeviceLocation().then(location => {
-      if (cancelled) return
-      setOrigin(location)
-      const available = [...bookings].filter(item => item.status === "confirmed" || item.status === "in_progress").sort((a, b) => a.time.localeCompare(b.time))
-      const nextStops = available.flatMap(booking => {
-        const rawPickup = booking.pickup.trim()
-        const rawDropoff = booking.dropoff.trim()
-        const pickup = !rawPickup || GENERIC_ADDRESS.test(rawPickup) ? location : rawPickup
-        const dropoff = !rawDropoff || GENERIC_ADDRESS.test(rawDropoff) ? DEFAULT_ADDRESS : rawDropoff
-        return [
-          { id: `${booking.id}:pickup`, bookingId: booking.id, customer: booking.customerName, kind: "pickup" as const, address: pickup },
-          { id: `${booking.id}:delivery`, bookingId: booking.id, customer: booking.customerName, kind: "delivery" as const, address: dropoff },
-        ]
-      })
-      let ordered = nextStops
-      try {
-        const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "null") as { signature?: string; ids?: string[] } | null
-        if (stored?.signature === bookingSignature && Array.isArray(stored.ids)) {
-          ordered = [...nextStops].sort((a, b) => {
-            const ai = stored.ids!.indexOf(a.id)
-            const bi = stored.ids!.indexOf(b.id)
-            return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi)
-          })
-        }
-      } catch { /* Ignore invalid local route order and use the time-sorted bookings. */ }
-      setStops(ordered)
-      setRouteReady(true)
-      onOptimizedRef.current({ stopCount: ordered.length, bookingIds: [...new Set(ordered.map(stop => stop.bookingId))] })
+    const available = [...bookings].filter(item => item.status === "confirmed" || item.status === "in_progress").sort((a, b) => a.time.localeCompare(b.time))
+    const nextStops = available.flatMap(booking => {
+      const rawPickup = booking.pickup.trim()
+      const rawDropoff = booking.dropoff.trim()
+      const pickup = !rawPickup || GENERIC_ADDRESS.test(rawPickup) ? DEFAULT_ADDRESS : rawPickup
+      const dropoff = !rawDropoff || GENERIC_ADDRESS.test(rawDropoff) ? DEFAULT_ADDRESS : rawDropoff
+      return [
+        { id: `${booking.id}:pickup`, bookingId: booking.id, customer: booking.customerName, kind: "pickup" as const, address: pickup },
+        { id: `${booking.id}:delivery`, bookingId: booking.id, customer: booking.customerName, kind: "delivery" as const, address: dropoff },
+      ]
     })
-    return () => { cancelled = true }
+    let ordered = nextStops
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "null") as { signature?: string; ids?: string[] } | null
+      if (stored?.signature === bookingSignature && Array.isArray(stored.ids)) {
+        ordered = [...nextStops].sort((a, b) => {
+          const ai = stored.ids!.indexOf(a.id)
+          const bi = stored.ids!.indexOf(b.id)
+          return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi)
+        })
+      }
+    } catch { /* Ignore invalid local route order and use the time-sorted bookings. */ }
+    setStops(ordered)
+    setRouteReady(true)
+    onOptimizedRef.current({ stopCount: ordered.length, bookingIds: [...new Set(ordered.map(stop => stop.bookingId))] })
   }, [bookingSignature, requestId])
 
-  const legUrls = useMemo(() => stops.map((stop, index) => mapsUrl(index === 0 ? origin : stops[index - 1].address, stop.address)), [origin, stops])
-  const fullRouteUrl = stops.length ? mapsUrl(origin, stops[stops.length - 1].address, stops.slice(0, -1).map(stop => stop.address)) : ""
+  const legUrls = useMemo(() => stops.map((stop, index) => mapsUrl(index === 0 ? DEFAULT_ADDRESS : stops[index - 1].address, stop.address)), [stops])
+  const fullRouteUrl = stops.length ? mapsUrl(DEFAULT_ADDRESS, stops[stops.length - 1].address, stops.slice(0, -1).map(stop => stop.address)) : ""
   const confirmedBookings = bookings.filter(item => item.status === "confirmed")
 
   const moveStop = (index: number, offset: -1 | 1) => {
@@ -111,7 +93,7 @@ export function DispatchRouteMap({ bookings, language, requestId, labels, onOpti
   }
 
   return <section className="dispatch-route-optimizer" aria-labelledby="dispatch-route-title">
-    <div className="dispatch-route-heading"><div><span className="section-kicker">{labels.routeStart}</span><h3 id="dispatch-route-title">{labels.mapTitle}</h3><p>{t.gps}</p></div><div className="dispatch-route-metrics"><strong>{stops.length} {t.stops}</strong><span>{t.origin}: {origin}</span></div></div>
+    <div className="dispatch-route-heading"><div><span className="section-kicker">{labels.routeStart}</span><h3 id="dispatch-route-title">{labels.mapTitle}</h3><p>{t.homeStart}: {DEFAULT_ADDRESS}</p></div><div className="dispatch-route-metrics"><strong>{stops.length} {t.stops}</strong><span>{t.origin}: {DEFAULT_ADDRESS}</span></div></div>
     {stops.length === 0 ? <p className="dispatch-route-map-message">{t.empty}</p> : <>
       <div className="dispatch-route-links">
         {fullRouteUrl && <a className="calendar-route-link" href={fullRouteUrl} target="_blank" rel="noreferrer"><Navigation size={14}/>{t.openFull}</a>}

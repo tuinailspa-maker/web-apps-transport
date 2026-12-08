@@ -15,6 +15,8 @@ type Props = {
   onReschedule: (bookingId: string, date: string, time: string) => void
   onCancel: (bookingId: string) => void
   onTransfer: (bookingId: string, trip: StoredBooking) => void
+  openRerouteRequest?: number
+  isTrafficTarget?: boolean
 }
 
 const COPY = {
@@ -28,7 +30,7 @@ const routeKey = (id: string) => `youber-trip-route-v1:${id}`
 const DEFAULT_ROUTE_ADDRESS = "1472 Rue Saint-Timothée, Montréal, QC H2L 3N9"
 const GENERIC_ADDRESS = /^(me|my location|current location|your location|my address|current position)$/i
 
-export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFinish, onReschedule, onCancel, onTransfer }: Props) {
+export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFinish, onReschedule, onCancel, onTransfer, openRerouteRequest = 0, isTrafficTarget = false }: Props) {
   const t = COPY[language]
   const routeId = booking.routeTripId ?? booking.id
   const tripBookings = useMemo(() => bookings.filter(item => item.status === "in_progress" && (item.routeTripId ?? item.id) === routeId), [bookings, routeId])
@@ -41,6 +43,17 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
   const [transferredTo, setTransferredTo] = useState("")
   const [selectedBookingId, setSelectedBookingId] = useState(booking.id)
   const selectedBooking = tripBookings.find(item => item.id === selectedBookingId) ?? booking
+
+  useEffect(() => {
+    if (openRerouteRequest > 0) setQuickOpen(true)
+  }, [openRerouteRequest])
+
+  useEffect(() => {
+    if (!quickOpen || !isTrafficTarget || openRerouteRequest === 0) return
+    const frame = window.requestAnimationFrame(() => document.getElementById("traffic-reroute")?.scrollIntoView({ behavior: "smooth", block: "start" }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [isTrafficTarget, openRerouteRequest, quickOpen])
+
   const defaults = useMemo<Stop[]>(() => tripBookings.flatMap(item => {
     const customer = item.customerName.trim() ? `${item.customerName}: ` : ""
     const pickupLabel = item.service === "shop" ? (language === "VI" ? "Cửa hàng / điểm mua" : language === "FR" ? "Magasin / achats" : "Store / shopping") : t.arrivePickup
@@ -122,7 +135,7 @@ export function DispatchTripFlow({ booking, bookings, language, otherTrips, onFi
     </ol>
     {step < stops.length ? <button type="button" className="button-secondary" onClick={advance}>{actionLabel}</button> : <button type="button" className="button-primary" onClick={onFinish}>{actionLabel}</button>}
     <button type="button" className="dispatch-reroute-trigger" aria-expanded={quickOpen} onClick={() => setQuickOpen(value => !value)}><ShieldAlert size={15}/>{t.traffic}</button>
-    {quickOpen && <section className="dispatch-reroute-panel" aria-label={t.quickTitle}>
+    {quickOpen && <section className="dispatch-reroute-panel" id={isTrafficTarget ? "traffic-reroute" : undefined} aria-label={t.quickTitle}>
       <h3>{t.quickTitle}</h3>
       <strong>{t.remaining}</strong>
       <ol className="dispatch-reroute-stops">{stops.map((stop, index) => index >= step && <li key={stop.id}><span><strong>{stop.label}</strong><small>{stop.address}</small></span><div><a href={mapsLinks[index]} aria-label={`${t.open}: ${stop.label}`} target="_blank" rel="noreferrer"><Navigation size={14}/></a><button type="button" aria-label={t.moveUp} disabled={index <= step} onClick={() => moveStop(index, -1)}><ArrowUp size={14}/></button><button type="button" aria-label={t.moveDown} disabled={index >= stops.length - 1} onClick={() => moveStop(index, 1)}><ArrowDown size={14}/></button></div></li>)}</ol>

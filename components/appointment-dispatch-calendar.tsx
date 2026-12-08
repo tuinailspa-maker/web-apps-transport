@@ -222,13 +222,13 @@ export function AppointmentDispatchCalendar({ language, bookings, onBookingsChan
   }
 
   return <section className="appointment-calendar square-calendar" aria-labelledby="appointment-calendar-title">
-    <div className="square-calendar-heading">
+    <div className="square-calendar-heading" id="day-schedule">
       <div className="square-calendar-spacer" />
       <div className="appointment-view-toggle" role="group" aria-label={t.title}>{(["day", "week"] as const).map(item => <button key={item} type="button" className={view === item ? "active" : ""} aria-pressed={view === item} onClick={() => setView(item)}>{t[item]}</button>)}</div>
     </div>
     <div className="square-calendar-toolbar">
       <div className="appointment-date-nav"><button type="button" onClick={() => moveRange(-1)} aria-label={t.prev}><ArrowLeft size={15}/></button><button type="button" onClick={() => setSelectedDate(dateKey(new Date()))}>{t.today}</button><button type="button" onClick={() => moveRange(1)} aria-label={t.next}><ArrowRight size={15}/></button><label className="sr-only" htmlFor="appointment-date">{t.title}</label><input id="appointment-date" type="date" value={selectedDate} onChange={event => setSelectedDate(event.target.value)}/></div>
-      <div className="calendar-toolbar-actions">
+      <div className="calendar-toolbar-actions" id="route-stops">
         <button className="calendar-hours-toggle auto-route-button" type="button" onClick={() => autoRouteForDate(selectedDate)} disabled={!routeCandidates.length || routeBusy}><Route size={14}/>{routeBusy ? ROUTE_COPY[language].optimizing : ROUTE_COPY[language].autoRoute}</button>
         {selectedBookingId && <button className="calendar-hours-toggle" type="button" aria-pressed={moveMode} onClick={() => { setMoveMode(!moveMode); setMoveMessage(null) }}>{moveMode ? t.cancelMove : t.move}</button>}
       </div>

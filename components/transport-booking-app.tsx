@@ -467,16 +467,16 @@ export default function TransportBookingApp() {
     <main>
       <section className="map-booking" aria-label={t.whereTo} hidden={admin}>
         <div className="map-topline"><span className="eyebrow"><span className="map-live-dot"/>{t.whereTo}</span><span className="vehicle-pill"><CarFront size={15}/>{t.vehicle}</span></div>
-        <BookingMap pickup={routeOrigin} dropoff={dropoff} pickupInputRef={pickupInputRef} dropoffInputRef={dropoffInputRef} onRouteMetrics={handleRouteMetrics} onLocationSelect={handleLocationSelect} onUseMe={value => setLocation(value, "pickup")} labels={{ pickup: service === "shop" ? t.storeLocation : t.mapPickup, destination: service === "shop" ? t.deliveryAddress : t.mapDestination, recenter: t.mapRecenter, me: t.mapMe, myLocation: t.mapMyLocation, locationNotice: t.mapLocationNotice, route: t.mapRoute, traffic: t.mapTraffic, mapApiNotice: t.mapApiNotice, mapLoading: t.mapLoading, routeError: t.routeError, directionsUnavailable: t.directionsUnavailable }} />
         <aside className="booking-sidebar">
           <header className="topbar"><div className="topbar-inner">
             <div className="brand"><div className="brand-mark"><CarFront size={21}/></div><div><div className="brand-name">youber</div><div className="brand-sub">{t.navSub}</div></div><span className="beta-pill">{t.beta}</span></div>
             <div className="top-actions"><div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => setLanguage(lang)} aria-pressed={language === lang}>{lang}</button>)}</div><button className="role-button" aria-label={admin ? t.customer : t.driver} onClick={() => setAdmin(!admin)}><Users size={15}/><span>{admin ? t.customer : t.driver}</span></button></div>
           </div></header>
           <div className={`booking-sheet${sheetExpanded ? " expanded" : " collapsed"}`}>
+          <div className="booking-location-card">
           <button className="sheet-handle" aria-label={sheetExpanded ? "Collapse booking options" : "Expand booking options"} aria-expanded={sheetExpanded} onClick={() => setSheetExpanded(!sheetExpanded)}><span/></button>
           <div className="route-metrics"><div><span className="metric-icon"><Route size={16}/></span><span><strong>{distanceKm.toFixed(1)} km</strong><small>{t.mapDistance}</small></span></div><div><span className="metric-icon"><Clock4 size={16}/></span><span><strong>{durationMinutes >= 60 ? `${Math.floor(durationMinutes / 60)} h ${Math.round(durationMinutes % 60)} min` : `${Math.round(durationMinutes)} min`}</strong><small>{routeMetrics ? t.mapTraffic : t.mapDuration}</small></span></div><span className="metric-city">{isToronto ? "MTL → TOR" : "MONTRÉAL"}</span></div>
-          {sheetExpanded && <div className="sheet-content">
+          {sheetExpanded && <div className="sheet-content booking-location-content">
             <div className="destination-fields">
               {service === "shop" ? <>
                 <label className="map-field"><span className="field-marker pickup-marker"/><span className="map-field-label">{t.storeLocation}</span><input ref={pickupInputRef} aria-label={t.storeLocation} value={storeName} onChange={event => setLocation(event.target.value, "pickup")} placeholder={t.storeOptional} readOnly={quoteLocked}/></label>
@@ -492,6 +492,12 @@ export default function TransportBookingApp() {
               const selected = service === "shop" ? storeName === value : dropoff === value
               return <button type="button" key={location} disabled={quoteLocked} className={`preset-chip${selected ? " active" : ""}`} onClick={() => service === "shop" ? setLocation(value, "pickup") : setLocation(value, "dropoff")}><MapPin size={13}/>{location}</button>
             })}</div>
+            </div>}
+            </div>
+            </div></aside>
+            <BookingMap pickup={routeOrigin} dropoff={dropoff} pickupInputRef={pickupInputRef} dropoffInputRef={dropoffInputRef} onRouteMetrics={handleRouteMetrics} onLocationSelect={handleLocationSelect} onUseMe={value => setLocation(value, "pickup")} labels={{ pickup: service === "shop" ? t.storeLocation : t.mapPickup, destination: service === "shop" ? t.deliveryAddress : t.mapDestination, recenter: t.mapRecenter, me: t.mapMe, myLocation: t.mapMyLocation, locationNotice: t.mapLocationNotice, route: t.mapRoute, traffic: t.mapTraffic, mapApiNotice: t.mapApiNotice, mapLoading: t.mapLoading, routeError: t.routeError, directionsUnavailable: t.directionsUnavailable }} />
+            <section className={`booking-options-card${sheetExpanded ? " expanded" : " collapsed"}`}>
+            {sheetExpanded && <div className="sheet-content booking-options-content">
             <div className="tier-heading"><div><span className="section-kicker">{t.servicesKicker}</span><h2>{t.servicesTitle}</h2></div><span className="currency-tag">CAD</span></div>
             <div className="tier-list">{services.map(({ id, icon: Icon }) => <div className={`tier-card${service === id ? " selected" : ""}`} key={id}>
               <button className="tier-select" disabled={quoteLocked} aria-pressed={service === id} onClick={() => { setService(id); setStep(1); setGuarantee("cash"); setHoldDetails(null); setHoldReleased(false); setHoldQuoteLocked(false); setCustomRequestDraft(null); setPickup(id === "shop" ? "" : pickup || "Me"); setDropoff(id === "shop" ? "" : dropoff || "YUL Airport"); setStoreName(id === "shop" ? "" : storeName); setRouteMetrics(null) }}><span className="tier-icon"><Icon size={19}/></span><span className="tier-info"><strong>{id === "cargo" ? t.tierCargo : t.tierShop}</strong><small>{id === "cargo" ? t.cargoDesc : t.shopDesc}</small></span><span className="tier-price"><strong>${(fareFor(id)).toFixed(2)}</strong><small>CAD</small></span><span className={`tier-radio${service === id ? " checked" : ""}`}>{service === id && <Check size={13}/>}</span></button>
@@ -524,7 +530,7 @@ export default function TransportBookingApp() {
             </section>
             <button ref={customRequestButtonRef} className="custom-request-button" type="button" disabled={quoteLocked} onClick={() => setCustomRequestOpen(true)}><span>{t.customRequest}</span><ArrowRight size={16}/></button>
           </div>}
-        </div></aside>
+            </section>
       </section>
 
       <div className="section-head" hidden={admin}><div><div className="section-kicker">{t.stepOne}</div><h2 className="section-title">{t.stepOneSub}</h2></div><div className="section-caption">{t.vehicle}</div></div>

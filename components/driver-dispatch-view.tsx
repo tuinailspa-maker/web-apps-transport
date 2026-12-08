@@ -9,6 +9,7 @@ import { calculateFinalDeliveryBill, calculateItemVariance, formatSettlementMone
 import { ItemAdvanceReceipt } from "@/components/item-advance-receipt"
 import { DispatchTripFlow } from "@/components/dispatch-trip-flow"
 import { AppointmentDispatchCalendar } from "@/components/appointment-dispatch-calendar"
+import { DriverDispatchSidebar } from "@/components/driver-dispatch-sidebar"
 
 type Language = "EN" | "FR" | "VI"
 type Props = { language: Language; onLanguageChange: (language: Language) => void; onBack: () => void; salonDropoffSettings: SalonDropoffSettings; onSalonDropoffSettingsChange: (settings: SalonDropoffSettings) => void; fuelPrice: number; onFuelPriceChange: (value: number) => void; onFuelPriceReset: () => void }
@@ -61,6 +62,9 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   const [bookings, setBookings] = useState<StoredBooking[]>([])
   const [routeStartRequest, setRouteStartRequest] = useState<{ date: string; bookingIds: string[]; token: number } | null>(null)
   const [activeStatus, setActiveStatus] = useState<BookingStatus>("pending")
+  const [trafficOpenRequest, setTrafficOpenRequest] = useState(0)
+  const [isMobileViewport, setIsMobileViewport] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [routeFilter, setRouteFilter] = useState<"all" | "local" | "intercity">("all")
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -84,6 +88,14 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
   const { data: sharedBookings, mutate: refreshBookings } = useSWR(unlocked ? "/api/booking-tracking?dispatch=1" : null, fetchDispatchBookings, { refreshInterval: 10_000, revalidateOnFocus: true })
   const pinText = dispatchPinCopy[language]
   const smsText = smsDispatchCopy[language]
+
+  useEffect(() => {
+    const viewport = window.matchMedia("(max-width: 760px)")
+    const updateViewport = () => setIsMobileViewport(viewport.matches)
+    updateViewport()
+    viewport.addEventListener("change", updateViewport)
+    return () => viewport.removeEventListener("change", updateViewport)
+  }, [])
 
   const unlockDispatch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -194,6 +206,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
     return result
   }, {} as Record<BookingStatus, number>), [bookings])
   const visibleBookings = bookings.filter(booking => booking.status === activeStatus && (routeFilter === "all" || booking.routeType === routeFilter))
+  const trafficTargetBookingId = bookings.filter(booking => booking.status === "in_progress").sort((left, right) => left.time.localeCompare(right.time))[0]?.id
   const statusLabel = (status: BookingStatus) => t[status]
 
   const updateStatus = (booking: StoredBooking, status: BookingStatus) => {
@@ -354,14 +367,17 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
     <header className="driver-topbar">
       <div className="driver-brand"><span className="driver-brand-mark"><CarFront/></span><div><strong>youber</strong><span>{t.subtitle}</span></div></div>
       <div className="driver-top-actions">
-        <div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => onLanguageChange(lang)} aria-pressed={language === lang}>{lang}</button>)}</div>
-        {unlocked && <button className="role-button" onClick={lockDispatch}><LockKeyhole size={15}/>{pinText.lock}</button>}
-        <button className="role-button" onClick={() => { if (unlocked) lockDispatch(); onBack() }}><ArrowLeft size={15}/>{t.customer}</button>
+        {!unlocked && <>
+          <div className="lang-switch" aria-label="Choose language">{(["EN", "FR", "VI"] as Language[]).map(lang => <button key={lang} className={`lang-button${language === lang ? " active" : ""}`} onClick={() => onLanguageChange(lang)} aria-pressed={language === lang}>{lang}</button>)}</div>
+          <button className="role-button" onClick={onBack}><ArrowLeft size={15}/>{t.customer}</button>
+        </>}
       </div>
     </header>
-    {unlocked ? <section className="dispatch-content">
+    {unlocked ? <div className="dispatch-workspace">
+      <DriverDispatchSidebar language={language} onLanguageChange={onLanguageChange} onLock={() => { setMobileMenuOpen(false); lockDispatch() }} onCustomerView={() => { setMobileMenuOpen(false); lockDispatch(); onBack() }} onTrafficClick={() => { setActiveStatus("in_progress"); setTrafficOpenRequest(request => request + 1) }} onMobileOpenChange={setMobileMenuOpen} isMobileViewport={isMobileViewport}/>
+      <main className="dispatch-content" aria-hidden={isMobileViewport && mobileMenuOpen} inert={isMobileViewport && mobileMenuOpen}>
       <div className="dispatch-heading"><div><span className="section-kicker">{t.vehicle}</span><h1>{t.title}</h1><p>{t.subtitle}</p></div><div className="dispatch-vehicle"><CarFront size={19}/><span>2026 Kia Carnival Hybrid</span></div></div>
-      <div className="fuel-price-field"><span className="fuel-copy"><label htmlFor="dispatch-fuel-price"><strong>{t.fuelPrice}</strong></label><small>{t.fuelModel}</small></span><div className="fuel-price-tools"><div className="fuel-adjust-buttons"><button type="button" aria-label={t.fuelDown} onClick={() => onFuelPriceChange(Math.max(0, Math.round((fuelPrice - 0.05) * 100) / 100))}>−0.05</button><button type="button" aria-label={t.fuelUp} onClick={() => onFuelPriceChange(Math.min(5, Math.round((fuelPrice + 0.05) * 100) / 100))}>+0.05</button><button type="button" onClick={onFuelPriceReset}>{t.fuelReset}</button></div><span className="fuel-price-input"><input id="dispatch-fuel-price" type="number" min="0" max="5" step="0.01" value={fuelPrice.toFixed(2)} onChange={event => onFuelPriceChange(Math.min(5, Math.max(0, Number(event.target.value) || 0)))}/><span>CAD/L</span></span></div></div>
+      <div className="fuel-price-field" id="dispatch-settings"><span className="fuel-copy"><label htmlFor="dispatch-fuel-price"><strong>{t.fuelPrice}</strong></label><small>{t.fuelModel}</small></span><div className="fuel-price-tools"><div className="fuel-adjust-buttons"><button type="button" aria-label={t.fuelDown} onClick={() => onFuelPriceChange(Math.max(0, Math.round((fuelPrice - 0.05) * 100) / 100))}>−0.05</button><button type="button" aria-label={t.fuelUp} onClick={() => onFuelPriceChange(Math.min(5, Math.round((fuelPrice + 0.05) * 100) / 100))}>+0.05</button><button type="button" onClick={onFuelPriceReset}>{t.fuelReset}</button></div><span className="fuel-price-input"><input id="dispatch-fuel-price" type="number" min="0" max="5" step="0.01" value={fuelPrice.toFixed(2)} onChange={event => onFuelPriceChange(Math.min(5, Math.max(0, Number(event.target.value) || 0)))}/><span>CAD/L</span></span></div></div>
       <section className="salon-settings-panel" aria-labelledby="sms-settings-title">
         <div className="salon-settings-heading"><Phone size={17}/><div><h2 id="sms-settings-title">{smsText.title}</h2><p>{smsText.description}</p></div></div>
         <div className="salon-settings-fields">
@@ -386,6 +402,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
         }
         if (status === "in_progress") updateStatus(booking, "in_progress")
       }} />
+      <span id="billing-settlement" className="dispatch-section-anchor" aria-hidden="true" />
       <div className="dispatch-status-tabs" role="tablist" aria-label={t.today}>{statusOrder.map(status => <button key={status} role="tab" aria-selected={activeStatus === status} className={activeStatus === status ? "active" : ""} onClick={() => setActiveStatus(status)}><span>{statusLabel(status)}</span><strong>{counts[status]}</strong></button>)}</div>
       <div className="dispatch-filters" role="group" aria-label={t.route}>{(["all", "local", "intercity"] as const).map(route => <button key={route} className={routeFilter === route ? "active" : ""} aria-pressed={routeFilter === route} onClick={() => setRouteFilter(route)}><Route size={14}/>{route === "all" ? t.all : route === "local" ? t.local : t.intercity}</button>)}</div>
       <div className="dispatch-list" aria-live="polite">
@@ -460,7 +477,7 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
             {canCapture && captureExceedsHold && <p className="settlement-warning" role="status">{settlement.captureUnavailable}</p>}
             <ItemAdvanceReceipt booking={booking} language={language} actualItemTotal={hasActualItemTotal ? actualItemTotal : undefined} serviceTotal={serviceTotal} itemVariance={itemVariance} finalDeliveryBill={finalDeliveryBill} cashDueAfterSalonDeposit={cashDueAfterSalonDeposit} />
           </section> : <><div className="dispatch-financials"><div><span>{t.due}</span><strong>{money(booking.cashDue)}</strong></div>{booking.promoDiscount ? <div><span>{settlement.promoDiscount}</span><strong>−{money(booking.promoDiscount)}</strong></div> : null}<div><span>{t.subtotal}</span><strong>{money(booking.subtotal)}</strong></div><div><span>{t.gst}</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst}</span><strong>{money(booking.qst)}</strong></div></div></>}
-          {booking.status === "in_progress" && bookings.filter(item => item.status === "in_progress" && (item.routeTripId ?? item.id) === (booking.routeTripId ?? booking.id)).sort((left, right) => left.time.localeCompare(right.time))[0]?.id === booking.id && <DispatchTripFlow booking={booking} bookings={bookings} language={language} otherTrips={bookings.filter(item => item.status === "in_progress" && item.id !== booking.id && item.date === booking.date && (item.routeTripId ?? item.id) !== (booking.routeTripId ?? booking.id))} onFinish={() => setBillReviewBookingId(booking.id)} onReschedule={(bookingId, date, time) => { const target = bookings.find(item => item.id === bookingId); if (target) void saveReschedule(target, date, time) }} onCancel={bookingId => { const target = bookings.find(item => item.id === bookingId); if (target) void cancelTripOrder(target) }} onTransfer={(bookingId, trip) => setBookings(updateBooking(bookingId, { routeTripId: trip.routeTripId ?? trip.id, assignedDriver: trip.assignedDriver ?? null }))}/>}
+          {booking.status === "in_progress" && bookings.filter(item => item.status === "in_progress" && (item.routeTripId ?? item.id) === (booking.routeTripId ?? booking.id)).sort((left, right) => left.time.localeCompare(right.time))[0]?.id === booking.id && <DispatchTripFlow booking={booking} bookings={bookings} language={language} openRerouteRequest={booking.id === trafficTargetBookingId ? trafficOpenRequest : 0} isTrafficTarget={booking.id === trafficTargetBookingId} otherTrips={bookings.filter(item => item.status === "in_progress" && item.id !== booking.id && item.date === booking.date && (item.routeTripId ?? item.id) !== (booking.routeTripId ?? booking.id))} onFinish={() => setBillReviewBookingId(booking.id)} onReschedule={(bookingId, date, time) => { const target = bookings.find(item => item.id === bookingId); if (target) void saveReschedule(target, date, time) }} onCancel={bookingId => { const target = bookings.find(item => item.id === bookingId); if (target) void cancelTripOrder(target) }} onTransfer={(bookingId, trip) => setBookings(updateBooking(bookingId, { routeTripId: trip.routeTripId ?? trip.id, assignedDriver: trip.assignedDriver ?? null }))}/>}
           {billReviewBookingId === booking.id && booking.status === "in_progress" && <section className="dispatch-bill-review" aria-labelledby={`bill-review-${booking.id}`}><div className="dispatch-trip-flow-heading"><div><WalletCards size={16}/><strong id={`bill-review-${booking.id}`}>{language === "FR" ? "Facture et pourboire" : language === "VI" ? "Hóa đơn & tiền boa" : "Bill & tip"}</strong></div><button type="button" className="dispatch-reschedule-trigger" onClick={() => setBillReviewBookingId(null)}>{rescheduleCopy[language].cancel}</button></div>{booking.service === "shop" && <label className="bill-actual-total">{settlement.actualItemTotal}<input type="number" min="0" step="0.01" inputMode="decimal" value={booking.actualItemTotal ?? ""} onChange={event => updateShopperSettlement(booking, { actualItemTotal: Math.max(0, Number(event.target.value) || 0) })}/></label>}{renderCompletionTip(booking)}<div className="settlement-summary"><div><span>{settlement.serviceAfterTax}</span><strong>{money(serviceTotal)}</strong></div><div><span>{t.gst} (5%)</span><strong>{money(booking.gst)}</strong></div><div><span>{t.qst} (9.975%)</span><strong>{money(booking.qst)}</strong></div>{booking.service === "shop" && <div><span>{settlement.itemVariance}</span><strong>{money(itemVariance)}</strong></div>}<div className="settlement-final"><span>{settlement.finalBill}</span><strong>{money(booking.service === "shop" ? finalDeliveryBill : serviceTotal)}</strong></div></div>{booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="alert">{settlement.actualRequired}</p>}<p className="dispatch-payment-method">{language === "FR" ? "Mode de paiement" : language === "VI" ? "Phương thức thanh toán" : "Payment method"}: {canCapture ? "Card" : language === "FR" ? "Comptant" : language === "VI" ? "Tiền mặt" : "Cash"}</p><div className="dispatch-actions">{canCapture ? <><button className="button-secondary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal)} onClick={() => void handleHoldAction(booking, "release", "completed")}>{settlement.completeAndRelease}</button><button className="button-primary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal) || captureExceedsHold || finalDeliveryBill < 0.5} onClick={() => void handleHoldAction(booking, "capture", "completed", Math.round((booking.service === "shop" ? finalDeliveryBill : serviceTotal) * 100))}>{settlement.completeAndCapture}</button></> : <button className="button-primary" disabled={busyBookingId === booking.id || (booking.service === "shop" && !hasActualItemTotal)} onClick={() => void handleHoldAction(booking, "release", "completed")}>{busyBookingId === booking.id ? t.actionBusy : t.complete}</button>}</div></section>}
           {booking.driverNote && <div className={`dispatch-release-note${booking.holdStatus === "release_pending" ? " pending" : ""}`} role="status"><WalletCards size={16}/><span>{booking.holdStatus === "release_pending" ? t.releaseNote : booking.driverNote}</span></div>}
           {booking.status === "in_progress" && booking.service === "shop" && !hasActualItemTotal && <p className="settlement-warning" role="status">{settlement.actualRequired}</p>}
@@ -478,7 +495,8 @@ export function DriverDispatchView({ language, onLanguageChange, onBack, salonDr
         </article>})}
       </div>
       <p className="dispatch-footnote"><ShieldCheck size={14}/>{t.collectionNote}</p>
-    </section> : <section className="dispatch-pin-screen">
+      </main>
+    </div> : <section className="dispatch-pin-screen">
       <form className="dispatch-pin-card" onSubmit={unlockDispatch}>
         <span className="dispatch-pin-icon"><LockKeyholeOpen/></span>
         <h1>{pinText.title}</h1>
